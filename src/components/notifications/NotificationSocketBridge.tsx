@@ -19,6 +19,12 @@ import { refreshTripQueries } from "@/lib/api/hooks/useTrips";
 import { rememberLiveNotification, setNotificationSocketStatus } from "@/lib/notifications/liveNotifications";
 import { claimNotificationToast, toAppPath } from "@/lib/utils/notificationLinks";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
+import {
+  DRIVER_LIVE_TOPIC,
+  createDriverLiveRefresher,
+  driverLiveQueueFor,
+  parseDriverLiveMessage,
+} from "@/lib/live/driverLiveUpdates";
 import type { NotificationPriority, NotificationType, UserNotification } from "@/lib/api/types";
 import { useToast } from "@/providers/ToastProvider";
 
@@ -156,7 +162,15 @@ export function NotificationSocketBridge() {
     }
 
     let subscription: StompSubscription | undefined;
+    let liveSubscriptions: StompSubscription[] = [];
     let isActive = true;
+    let hasConnected = false;
+    // Live data: the server says what changed (trips, pilot reports, payments...) and we refetch it.
+    const live = createDriverLiveRefresher(queryClient);
+    const onLiveFrame = (message: IMessage) => {
+      const update = parseDriverLiveMessage(message.body);
+      if (update) live.apply(update);
+    };
 
     const client = new Client({
       webSocketFactory: () => new SockJS(WS_URL),
@@ -180,6 +194,16 @@ export function NotificationSocketBridge() {
         }
 
         setNotificationSocketStatus("connected");
+
+        // Back after a drop: anything sent meanwhile was missed, so refresh it all once.
+        if (hasConnected) live.refreshAll();
+        hasConnected = true;
+        if (userId) {
+          liveSubscriptions = [
+            client.subscribe(driverLiveQueueFor(userId), onLiveFrame),
+            client.subscribe(DRIVER_LIVE_TOPIC, onLiveFrame),
+          ];
+        }
 
         subscription = client.subscribe(subscriptionDestination, (message) => {
           const notification = parseSocketMessage(message);
@@ -250,6 +274,8 @@ export function NotificationSocketBridge() {
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void queryClient.invalidateQueries({ queryKey: USER_NOTIFICATIONS_QUERY_KEY });
+        // A phone may pause the socket while the app is in the background: catch up on return.
+        live.refreshAll();
       }
     };
 
@@ -260,9 +286,11 @@ export function NotificationSocketBridge() {
       setNotificationSocketStatus("idle");
       document.removeEventListener("visibilitychange", onVisibility);
       subscription?.unsubscribe();
+      liveSubscriptions.forEach((s) => s.unsubscribe());
+      live.cancel();
       void client.deactivate();
     };
-  }, [queryClient, router, subscriptionDestination, toast]);
+  }, [queryClient, router, subscriptionDestination, toast, userId]);
 
   return null;
 }
