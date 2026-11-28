@@ -10,8 +10,10 @@ import { getAccessToken } from "@/lib/api/client";
 import { CHECKLIST_AI_QUERY_KEY } from "@/lib/api/hooks/useChecklistAi";
 import { USER_NOTIFICATIONS_QUERY_KEY, upsertLoadedNotification } from "@/lib/api/hooks/useNotifications";
 import {
+  CHECKLIST_TRACKERS_QUERY_KEY,
   POST_RIDE_CHECKLIST_AGGREGATE_QUERY_KEY,
   PRE_RIDE_CHECKLIST_SUMMARY_QUERY_KEY,
+  TODAY_CHECKLIST_QUERY_KEY,
 } from "@/lib/api/hooks/usePreRideChecklist";
 import { refreshTripQueries } from "@/lib/api/hooks/useTrips";
 import { rememberLiveNotification, setNotificationSocketStatus } from "@/lib/notifications/liveNotifications";
@@ -61,6 +63,8 @@ const deriveSockJsUrlFromApiBase = () => {
 
 /** The entity name of a finished checklist AI job. */
 const CHECKLIST_AI_ENTITY = "ChecklistAnalysis";
+/** The ops team voided a pilot report: it is owed again. */
+const CHECKLIST_VOID_ENTITY = "ChecklistVoid";
 const isChecklistPath = (path: string | null | undefined) =>
   Boolean(path && (path.startsWith("/checklist") || path.startsWith("/post-ride-checklist")));
 
@@ -196,6 +200,14 @@ export function NotificationSocketBridge() {
           const isChecklistResult = notification.entityName === CHECKLIST_AI_ENTITY;
           if (isChecklistResult) {
             void queryClient.invalidateQueries({ queryKey: CHECKLIST_AI_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: PRE_RIDE_CHECKLIST_SUMMARY_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: POST_RIDE_CHECKLIST_AGGREGATE_QUERY_KEY });
+          }
+
+          // A voided report: refresh Home's reports and the checklist screens so it shows as owed again.
+          if (notification.entityName === CHECKLIST_VOID_ENTITY) {
+            void queryClient.invalidateQueries({ queryKey: TODAY_CHECKLIST_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: CHECKLIST_TRACKERS_QUERY_KEY });
             void queryClient.invalidateQueries({ queryKey: PRE_RIDE_CHECKLIST_SUMMARY_QUERY_KEY });
             void queryClient.invalidateQueries({ queryKey: POST_RIDE_CHECKLIST_AGGREGATE_QUERY_KEY });
           }
