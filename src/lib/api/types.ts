@@ -805,6 +805,8 @@ export interface OutstandingPilotReport {
   blocking: boolean;
   dueReason: PilotReportDueReason;
   invoiceNumber?: string | null;
+  /** The ops team voided this part of the report, so it has to be done again. */
+  voided?: boolean;
 }
 
 export interface OutstandingPilotReports {
