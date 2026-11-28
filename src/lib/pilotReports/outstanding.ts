@@ -37,6 +37,10 @@ export const pilotReportDetail = (report: OutstandingPilotReport, today: string)
   const day = pilotReportDayLabel(report.date, today);
   const started = report.state === "IN_PROGRESS";
 
+  if (report.voided) {
+    return `${day} · Voided by the ops team. Please do it again`;
+  }
+
   switch (report.dueReason) {
     case "TRIP_TODAY":
       return started ? `${day} · Pick up where you left off` : `${day} · Do this before your first trip`;
