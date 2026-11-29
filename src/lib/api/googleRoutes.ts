@@ -33,11 +33,16 @@ export const isGoogleRoutesConfigured = () => Boolean(GOOGLE_ROUTES_API_KEY);
 
 export const fetchGoogleDrivingRoute = async ({
   destination,
+  heading,
   origin,
 }: {
   destination: MapCoordinate;
+  /** The way the car is facing, so the route doesn't open with a U-turn the driver won't make. */
+  heading?: number | null;
   origin: MapCoordinate;
 }): Promise<GoogleRouteResult | null> => {
+  const originHeading =
+    typeof heading === "number" && Number.isFinite(heading) ? Math.round(((heading % 360) + 360) % 360) : undefined;
   if (!GOOGLE_ROUTES_API_KEY) {
     return null;
   }
@@ -46,7 +51,14 @@ export const fetchGoogleDrivingRoute = async ({
     body: JSON.stringify({
       computeAlternativeRoutes: false,
       destination: { location: { latLng: { latitude: destination.latitude, longitude: destination.longitude } } },
-      origin: { location: { latLng: { latitude: origin.latitude, longitude: origin.longitude } } },
+      origin: {
+        location: {
+          latLng: { latitude: origin.latitude, longitude: origin.longitude },
+          ...(originHeading !== undefined ? { heading: originHeading } : {}),
+        },
+      },
+      // Full-detail geometry, so the line follows every bend of the road.
+      polylineQuality: "HIGH_QUALITY",
       routingPreference: "TRAFFIC_AWARE",
       travelMode: "DRIVE",
       units: "METRIC",

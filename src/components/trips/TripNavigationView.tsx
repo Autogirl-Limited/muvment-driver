@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { ChevronDown, ChevronLeft, ChevronUp, Flag, MapPin, Maximize2, Navigation, Phone } from "lucide-react";
 
 import { fetchGoogleDrivingRoute, isGoogleRoutesConfigured, type GoogleRouteResult } from "@/lib/api/googleRoutes";
@@ -11,11 +11,20 @@ import { retryTripTracking } from "@/lib/tracking/tripLocationTracker";
 import { useTripTracker } from "@/lib/tracking/useTripTracker";
 import { clearPickupArrival, readPickupArrival, writePickupArrival } from "@/lib/utils/pickupArrival";
 import { getMapsDirectionsUrl } from "@/lib/utils/deviceActions";
-import { getDistanceMeters, getLinearRouteCoordinates, isValidCoordinate, type MapCoordinate } from "@/lib/utils/geo";
+import {
+  getBearingDegrees,
+  getDistanceMeters,
+  getLinearRouteCoordinates,
+  isValidCoordinate,
+  nearestOnPath,
+  ON_ROUTE_METERS,
+  type MapCoordinate,
+} from "@/lib/utils/geo";
 import { formatArrivalTime, formatRouteDistance, formatRouteDuration } from "@/lib/utils/tripRouteFormat";
 import { useTheme } from "@/providers/ThemeProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { WhatsAppIcon } from "./CallSheet";
+import { LiveRouteLayer } from "./LiveRouteLayer";
 
 export type TripNavigationMode = "pickup" | "dropoff";
 
@@ -44,7 +53,14 @@ type CameraMode = "follow" | "overview" | "free";
 type DriverFix = MapCoordinate & { heading: number | null; speed: number | null; timestamp: number };
 
 const DEFAULT_CENTER: MapCoordinate = { latitude: 6.5244, longitude: 3.3792 };
-const MIN_ROUTE_REFRESH_DISTANCE_METERS = 75;
+/** Further than this from the route, the driver has left it and gets a new one. */
+const OFF_ROUTE_METERS = 50;
+/** Wait at least this long between re-routes, so a wobbly GPS fix can't hammer Google. */
+const MIN_REROUTE_GAP_MS = 8_000;
+/** Without a road route yet (an error or no signal), try again this often. */
+const ROUTE_RETRY_MS = 15_000;
+/** Even on the route, refresh it this often so traffic changes reach the ETA and the road choice. */
+const TRAFFIC_REFRESH_MS = 3 * 60_000;
 const FALLBACK_SPEED_METERS_PER_SECOND = 8.3;
 const ARRIVAL_NUDGE_METERS = 150;
 
@@ -73,32 +89,6 @@ const getFallbackRoute = ({
   };
 };
 
-const bearing = (a: MapCoordinate, b: MapCoordinate) => {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const y = Math.sin(toRad(b.longitude - a.longitude)) * Math.cos(toRad(b.latitude));
-  const x =
-    Math.cos(toRad(a.latitude)) * Math.sin(toRad(b.latitude)) -
-    Math.sin(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.cos(toRad(b.longitude - a.longitude));
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-};
-
-/** Drops the part of the route already behind the car, so the line shrinks as you drive. */
-const remainingRoute = (route: MapCoordinate[], car: MapCoordinate | null) => {
-  if (!car || route.length < 2) {
-    return route;
-  }
-  let nearest = 0;
-  let best = Infinity;
-  route.forEach((point, index) => {
-    const d = getDistanceMeters(point, car);
-    if (d < best) {
-      best = d;
-      nearest = index;
-    }
-  });
-  return best > 250 ? route : [car, ...route.slice(nearest + 1)];
-};
-
 const shortPlace = (address: string) => address.split(",")[0]?.trim() || address;
 
 const formatWaitingTime = (seconds: number) => {
@@ -107,19 +97,6 @@ const formatWaitingTime = (seconds: number) => {
 };
 
 /* ------------------------------------------------------------------ markers */
-const createCarIcon = (heading: number, night: boolean) =>
-  L.divIcon({
-    className: "leaflet-div-icon",
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    html: `<div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
-      <span style="position:absolute;inset:0;border-radius:50%;background:${night ? "rgba(79,155,255,0.25)" : "rgba(6,115,255,0.18)"};"></span>
-      <span style="width:28px;height:28px;border-radius:50%;background:#0673FF;border:3px solid #fff;box-shadow:0 2px 8px rgba(16,25,40,0.35);display:flex;align-items:center;justify-content:center;transform:rotate(${heading}deg);transition:transform 600ms var(--ease-spring);">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2 4 20l8-4 8 4z"/></svg>
-      </span>
-    </div>`,
-  });
-
 const createDestinationIcon = ({
   mode,
   title,
@@ -224,7 +201,7 @@ export const TripNavigationView = ({
   const { isDark } = useTheme();
   const tracker = useTripTracker();
   const trackerSharing = tracker.status === "sharing" && tracker.lastFix !== null;
-  const lastRouteOriginRef = useRef<MapCoordinate | null>(null);
+  const lastRouteAskRef = useRef<{ at: number; destination: string }>({ at: 0, destination: "" });
   const lastFixRef = useRef<DriverFix | null>(null);
   const [heading, setHeading] = useState(0);
   const [permissionState, setPermissionState] = useState<PermissionState>("checking");
@@ -289,7 +266,7 @@ export const TripNavigationView = ({
     if (fix.heading != null && (fix.speed == null || fix.speed > 1)) {
       setHeading(fix.heading);
     } else if (prev && getDistanceMeters(prev, fix) > 6) {
-      setHeading(bearing(prev, fix));
+      setHeading(getBearingDegrees(prev, fix));
     }
     lastFixRef.current = fix;
   }, [fix?.latitude, fix?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -325,48 +302,91 @@ export const TripNavigationView = ({
     }
   }, [mode, tripId]);
 
-  // Route: Google traffic-aware when configured, refreshed after the car moves 75 m.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const routeSourceRef = useRef(routeSource);
+  routeSourceRef.current = routeSource;
+  const headingRef = useRef(heading);
+  headingRef.current = heading;
+  const destinationKey = isValidCoordinate(destinationCoordinate)
+    ? `${destinationCoordinate.latitude.toFixed(5)},${destinationCoordinate.longitude.toFixed(5)}`
+    : "";
+  const destinationKeyRef = useRef(destinationKey);
+  destinationKeyRef.current = destinationKey;
+
+  // Route, like a sat-nav: one road route from Google, kept while the driver follows it (the line
+  // just shrinks behind the car), re-fetched when they leave it, and quietly refreshed every few
+  // minutes for traffic. The straight-line estimate is only a stand-in until a road route arrives.
   useEffect(() => {
-    const origin = driverCoordinate ?? destinationCoordinate;
-    if (!origin || !isValidCoordinate(destinationCoordinate)) {
+    if (!destinationKey || !isValidCoordinate(destinationCoordinate)) {
       setRoute(null);
       setRouteSource(null);
       return;
     }
+    const origin = driverCoordinate;
+    if (!origin) return; // no GPS fix yet: nothing to route from
     const fallbackRoute = getFallbackRoute({ destination: destinationCoordinate, origin });
     if (!isGoogleRoutesConfigured()) {
       setRoute(fallbackRoute);
       setRouteSource(fallbackRoute ? "fallback" : null);
       return;
     }
-    const lastOrigin = lastRouteOriginRef.current;
-    if (lastOrigin && getDistanceMeters(lastOrigin, origin) < MIN_ROUTE_REFRESH_DISTANCE_METERS) {
+
+    const current = routeRef.current;
+    const onGoogleRoute = routeSourceRef.current === "google" && current !== null;
+    const asked = lastRouteAskRef.current;
+    const since = Date.now() - asked.at;
+    const sameDestination = asked.destination === destinationKey;
+    let offRoute = false;
+    let needed: boolean;
+    if (!sameDestination) {
+      needed = true;
+    } else if (!onGoogleRoute) {
+      needed = since > ROUTE_RETRY_MS;
+    } else {
+      offRoute = nearestOnPath(current.polylineCoordinates, origin).distance > OFF_ROUTE_METERS;
+      needed = (offRoute && since > MIN_REROUTE_GAP_MS) || since > TRAFFIC_REFRESH_MS;
+    }
+    if (!needed) {
+      if (!current) {
+        setRoute(fallbackRoute);
+        setRouteSource(fallbackRoute ? "fallback" : null);
+      }
       return;
     }
-    let cancelled = false;
-    setRouteLoading(true);
-    fetchGoogleDrivingRoute({ destination: destinationCoordinate, origin })
+
+    lastRouteAskRef.current = { at: Date.now(), destination: destinationKey };
+    // The spinner is for a first route or a re-route, not the quiet traffic refresh.
+    const visible = !onGoogleRoute || offRoute || !sameDestination;
+    if (visible) setRouteLoading(true);
+    if (!current || !sameDestination) {
+      setRoute(fallbackRoute);
+      setRouteSource(fallbackRoute ? "fallback" : null);
+    }
+    // Not cancelled when the car moves on: the answer is still the road it's on.
+    fetchGoogleDrivingRoute({ destination: destinationCoordinate, heading: headingRef.current, origin })
       .then((next) => {
-        if (cancelled) return;
-        setRoute(next ?? fallbackRoute);
-        setRouteSource(next ? "google" : fallbackRoute ? "fallback" : null);
-        lastRouteOriginRef.current = origin;
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setRoute(fallbackRoute);
-          setRouteSource(fallbackRoute ? "fallback" : null);
+        if (destinationKeyRef.current !== destinationKey) return;
+        if (next && next.polylineCoordinates.length >= 2) {
+          setRoute(next);
+          setRouteSource("google");
         }
       })
+      .catch(() => {
+        // Keep whatever route is showing; a later fix tries again after ROUTE_RETRY_MS.
+      })
       .finally(() => {
-        if (!cancelled) setRouteLoading(false);
+        if (visible) setRouteLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [destinationCoordinate, driverCoordinate]);
+  }, [destinationKey, driverCoordinate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ahead = useMemo(() => remainingRoute(route?.polylineCoordinates ?? [], driverCoordinate), [route, driverCoordinate]);
+  // How far along the road route the car is, so distance and ETA count down with real progress.
+  const progress = useMemo(() => {
+    const path = route?.polylineCoordinates;
+    if (routeSource !== "google" || !path || path.length < 2 || !driverCoordinate) return null;
+    const hit = nearestOnPath(path, driverCoordinate);
+    return hit.distance <= ON_ROUTE_METERS * 2 ? hit : null;
+  }, [route, routeSource, driverCoordinate]);
   const overviewCoordinates = useMemo(
     () => [driverCoordinate, destinationCoordinate, ...(route?.polylineCoordinates ?? [])].filter(isValidCoordinate),
     [destinationCoordinate, driverCoordinate, route],
@@ -385,12 +405,20 @@ export const TripNavigationView = ({
 
   // The route is only refetched after the car moves, so count the ETA down
   // between refreshes instead of leaving it frozen.
+  const remainingRouteMeters =
+    route?.distanceMeters != null
+      ? Math.max(0, route.distanceMeters - (progress?.along ?? 0))
+      : undefined;
+  // On the route: the traffic-aware time scaled by the share of the road still to drive (it holds
+  // still in a jam, and the traffic refresh corrects it). Off it: count down from the last fetch.
   const remainingRouteSeconds =
     route?.durationSeconds != null
-      ? Math.max(0, route.durationSeconds - Math.floor((nowMs - routeFetchedAt) / 1000))
+      ? progress && route.distanceMeters
+        ? Math.max(0, Math.round(route.durationSeconds * ((remainingRouteMeters ?? 0) / route.distanceMeters)))
+        : Math.max(0, route.durationSeconds - Math.floor((nowMs - routeFetchedAt) / 1000))
       : undefined;
   const durationLabel = formatRouteDuration(remainingRouteSeconds) ?? "--";
-  const distanceLabel = formatRouteDistance(route?.distanceMeters) ?? "--";
+  const distanceLabel = formatRouteDistance(remainingRouteMeters) ?? "--";
   const arrivalLabel = formatArrivalTime(remainingRouteSeconds) ?? "--";
   const routeHint =
     routeSource === "fallback" ? "Estimated route" : routeSource === "google" ? "Live traffic route" : "Preparing route";
@@ -398,11 +426,11 @@ export const TripNavigationView = ({
     mode === "pickup" ? (isWaiting ? "Start Ride" : nearPickup ? "I've arrived" : "Arrived") : "End Ride";
   const chipTitle =
     mode === "pickup"
-      ? route?.durationSeconds
-        ? `Pickup · ${formatRouteDuration(route.durationSeconds)}`
+      ? remainingRouteSeconds
+        ? `Pickup · ${formatRouteDuration(remainingRouteSeconds)}`
         : "Pickup"
-      : route?.durationSeconds
-        ? `Drop-off · ${formatRouteDuration(route.durationSeconds)}`
+      : remainingRouteSeconds
+        ? `Drop-off · ${formatRouteDuration(remainingRouteSeconds)}`
         : "Drop-off";
 
   const sharing = (() => {
@@ -466,7 +494,6 @@ export const TripNavigationView = ({
       }),
     [chipTitle, destinationAddress, isDark, isWaiting, mode],
   );
-  const carIcon = useMemo(() => createCarIcon(heading, isDark), [heading, isDark]);
   const routeColor = isDark ? "#4F9BFF" : "#0673FF";
 
   return (
@@ -485,25 +512,17 @@ export const TripNavigationView = ({
           overview={overviewCoordinates}
           onUserPan={() => setCameraMode("free")}
         />
-        {ahead.length > 1 && (
-          <>
-            <Polyline positions={ahead.map(toLatLng)} pathOptions={{ color: routeColor, weight: 14, opacity: 0.18, lineCap: "round" }} />
-            <Polyline positions={ahead.map(toLatLng)} pathOptions={{ color: "#fff", weight: 9, opacity: 0.9, lineCap: "round" }} />
-            <Polyline
-              positions={ahead.map(toLatLng)}
-              pathOptions={{
-                color: routeColor,
-                weight: 6,
-                lineCap: "round",
-                dashArray: routeSource === "fallback" ? "12 10" : undefined,
-              }}
-            />
-          </>
-        )}
+        <LiveRouteLayer
+          route={route?.polylineCoordinates ?? null}
+          estimated={routeSource === "fallback"}
+          car={driverCoordinate}
+          heading={heading}
+          color={routeColor}
+          night={isDark}
+        />
         {isValidCoordinate(destinationCoordinate) && (
           <Marker position={toLatLng(destinationCoordinate)} icon={destinationIcon} zIndexOffset={200} />
         )}
-        {driverCoordinate && <Marker position={toLatLng(driverCoordinate)} icon={carIcon} zIndexOffset={300} />}
       </MapContainer>
 
       {/* Top chrome */}
@@ -537,7 +556,7 @@ export const TripNavigationView = ({
           </div>
           <div className="ml-3 text-right">
             <p className="text-[18px] font-bold text-white">
-              {formatRouteDistance(distanceToDestination ?? route?.distanceMeters) ?? "--"}
+              {formatRouteDistance(remainingRouteMeters ?? distanceToDestination ?? undefined) ?? "--"}
             </p>
             <p className="text-[11px] text-[#9FB0C8]">{durationLabel}</p>
           </div>
