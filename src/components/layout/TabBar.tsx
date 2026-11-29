@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Car, Home, MessageCircle, Settings, Wallet } from "lucide-react";
 import { useSupportUnread } from "@/lib/support/supportChat";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/support/supportFlags";
 
 const LEFT = [
   { href: "/home", label: "Home", icon: Home },
@@ -45,7 +46,6 @@ const TabLink = ({ tab, pathname }: { tab: Tab; pathname: string }) => {
 /** Translucent iOS tab bar. Content scrolls underneath it. The raised button in the middle opens the help chat. */
 export const TabBar = () => {
   const pathname = usePathname();
-  const { data: unread = 0 } = useSupportUnread();
 
   return (
     <nav
@@ -57,6 +57,19 @@ export const TabBar = () => {
         {LEFT.map((tab) => (
           <TabLink key={tab.href} tab={tab} pathname={pathname} />
         ))}
+        {SUPPORT_CHAT_ENABLED && <HelpTab />}
+        {RIGHT.map((tab) => (
+          <TabLink key={tab.href} tab={tab} pathname={pathname} />
+        ))}
+      </ul>
+    </nav>
+  );
+};
+
+/** The raised Help button in the middle of the tab bar (only while support chat is switched on). */
+const HelpTab = () => {
+  const { data: unread = 0 } = useSupportUnread();
+  return (
         <li className="flex flex-1 justify-center">
           <Link
             href="/messages"
@@ -74,10 +87,5 @@ export const TabBar = () => {
             <span className="text-[11px] font-semibold text-accent">Help</span>
           </Link>
         </li>
-        {RIGHT.map((tab) => (
-          <TabLink key={tab.href} tab={tab} pathname={pathname} />
-        ))}
-      </ul>
-    </nav>
   );
 };

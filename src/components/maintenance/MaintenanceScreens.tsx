@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { useToast } from "@/providers/ToastProvider";
 import { SupportVoicePlayer } from "@/components/support/SupportVoicePlayer";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/support/supportFlags";
 import {
   STATUS_UI,
   isOpen,
@@ -223,9 +224,11 @@ export const MaintenanceDetailScreen = ({ id }: { id: string }) => {
         )}
 
         <div className="grid gap-2.5">
-          <Button fullWidth variant="secondary" icon={<MessageCircle size={20} />} onClick={() => router.push("/messages")}>
-            Chat with support
-          </Button>
+          {SUPPORT_CHAT_ENABLED && (
+            <Button fullWidth variant="secondary" icon={<MessageCircle size={20} />} onClick={() => router.push("/messages")}>
+              Chat with support
+            </Button>
+          )}
           {canCancel && (
             <Button fullWidth variant="ghost" icon={<X size={20} />} onClick={() => setConfirm(true)}>
               Cancel this request

@@ -25,6 +25,7 @@ import {
   Wrench,
 } from "lucide-react";
 
+import { SUPPORT_CHAT_ENABLED } from "@/lib/support/supportFlags";
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { ListGroup, ListRow } from "@/components/ui/ListRow";
@@ -399,12 +400,14 @@ export default function SettingsPage() {
             description="Ask for car repair and see updates"
             onClick={() => router.push("/maintenance")}
           />
-          <ListRow
-            icon={<AlertCircle size={18} />}
-            title="Chat with Support"
-            description="Send a message, photo or voice note"
-            onClick={() => router.push("/messages")}
-          />
+          {SUPPORT_CHAT_ENABLED && (
+            <ListRow
+              icon={<AlertCircle size={18} />}
+              title="Chat with Support"
+              description="Send a message, photo or voice note"
+              onClick={() => router.push("/messages")}
+            />
+          )}
           <ListRow
             icon={<Shield size={18} />}
             title="Privacy Policy"
