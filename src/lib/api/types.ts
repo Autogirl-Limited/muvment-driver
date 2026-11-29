@@ -377,7 +377,8 @@ export type MediaCategory =
   | "DRIVER_DOCUMENT"
   | "VEHICLE_DOCUMENT"
   | "VEHICLE_PHOTO"
-  | "RIDE_PHOTO";
+  | "RIDE_PHOTO"
+  | "SUPPORT_CHAT";
 
 export interface CreatePresignedMediaUrlPayload {
   category: MediaCategory;

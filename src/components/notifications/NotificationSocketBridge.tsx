@@ -16,6 +16,7 @@ import {
   TODAY_CHECKLIST_QUERY_KEY,
 } from "@/lib/api/hooks/usePreRideChecklist";
 import { refreshTripQueries } from "@/lib/api/hooks/useTrips";
+import { MAINTENANCE_QUERY_KEY } from "@/lib/maintenance/maintenance";
 import { rememberLiveNotification, setNotificationSocketStatus } from "@/lib/notifications/liveNotifications";
 import { claimNotificationToast, toAppPath } from "@/lib/utils/notificationLinks";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
@@ -27,6 +28,13 @@ import {
 } from "@/lib/live/driverLiveUpdates";
 import type { NotificationPriority, NotificationType, UserNotification } from "@/lib/api/types";
 import { useToast } from "@/providers/ToastProvider";
+import {
+  SUPPORT_CONVERSATION_QUERY_KEY,
+  SUPPORT_UNREAD_QUERY_KEY,
+  applySupportEvent,
+  supportQueueFor,
+  type SupportEvent,
+} from "@/lib/support/supportChat";
 
 const NOTIFICATION_TYPES: NotificationType[] = ["INFO", "WARNING", "ERROR", "SUCCESS"];
 const NOTIFICATION_PRIORITIES: NotificationPriority[] = ["LOW", "MEDIUM", "HIGH"];
@@ -196,12 +204,36 @@ export function NotificationSocketBridge() {
         setNotificationSocketStatus("connected");
 
         // Back after a drop: anything sent meanwhile was missed, so refresh it all once.
-        if (hasConnected) live.refreshAll();
+        if (hasConnected) {
+          live.refreshAll();
+          void queryClient.invalidateQueries({ queryKey: SUPPORT_CONVERSATION_QUERY_KEY });
+          void queryClient.invalidateQueries({ queryKey: SUPPORT_UNREAD_QUERY_KEY });
+        }
         hasConnected = true;
         if (userId) {
           liveSubscriptions = [
             client.subscribe(driverLiveQueueFor(userId), onLiveFrame),
             client.subscribe(DRIVER_LIVE_TOPIC, onLiveFrame),
+            // Support chat: replies from the support team, typing, "seen", case closed.
+            client.subscribe(supportQueueFor(userId), (frame) => {
+              let event: SupportEvent;
+              try {
+                event = JSON.parse(frame.body) as SupportEvent;
+              } catch {
+                return;
+              }
+              const announce = applySupportEvent(queryClient, event);
+              if (announce && document.visibilityState === "visible" && !pathnameRef.current?.startsWith("/messages")) {
+                const what =
+                  announce.kind === "IMAGE" ? "📷 Photo" : announce.kind === "VIDEO" ? "🎥 Video" : announce.kind === "AUDIO" ? "🎤 Voice message" : announce.body ?? "";
+                toast.show({
+                  type: "info",
+                  title: `${(announce.senderName ?? "Support").split(" ")[0]} from Support`,
+                  message: what,
+                  onPress: () => router.push("/messages"),
+                });
+              }
+            }),
           ];
         }
 
@@ -242,6 +274,11 @@ export function NotificationSocketBridge() {
             refreshTripQueries(queryClient, notification.entityId);
           }
 
+          // The team updated a maintenance request: refresh Home's card and the request screens.
+          if (notification.entityName === "VehicleMaintenanceRequest") {
+            void queryClient.invalidateQueries({ queryKey: MAINTENANCE_QUERY_KEY });
+          }
+
           // A push for the same notification may already have shown it.
           if (
             !(isChecklistResult && isChecklistPath(pathnameRef.current)) &&
@@ -274,6 +311,7 @@ export function NotificationSocketBridge() {
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void queryClient.invalidateQueries({ queryKey: USER_NOTIFICATIONS_QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: SUPPORT_UNREAD_QUERY_KEY });
         // A phone may pause the socket while the app is in the background: catch up on return.
         live.refreshAll();
       }
