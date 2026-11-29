@@ -11,6 +11,7 @@ import { useCurrentUser } from "@/lib/api/hooks/useUsers";
 import { resumeTripTrackingIfNeeded } from "@/lib/tracking/tripLocationTracker";
 import { InstallPromptProvider } from "@/providers/InstallPromptProvider";
 import { PilotReportGateProvider } from "@/providers/PilotReportGateProvider";
+import { ReportErrorSheet } from "@/components/support/ReportErrorSheet";
 
 /**
  * Wraps every signed-in screen: live notification socket, resuming location
@@ -61,6 +62,8 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         <PushRegistration />
         {hydrated && !needsProfilePhoto ? <PilotReportGateProvider>{children}</PilotReportGateProvider> : null}
         <InstallSheet />
+        {/* "Send this problem to support" for app errors (opened from error banners and the Help chat). */}
+        <ReportErrorSheet />
       </div>
     </InstallPromptProvider>
   );
