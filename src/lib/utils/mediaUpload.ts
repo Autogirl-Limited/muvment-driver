@@ -2,6 +2,7 @@ import { ApiRequestError, getAccessToken, getApiBaseUrl, refreshAccessToken } fr
 import { createPresignedMediaUrl, deleteMedia, MEDIA_PRESIGNED_URL_PATH } from "../api/media";
 import type { CreatePresignedMediaUrlPayload } from "../api/types";
 import { isAppKnownOffline } from "./networkStatus";
+import { recordAppError } from "@/lib/support/appErrors";
 
 export interface ChecklistPhotoUploadResult {
   fileUrl: string;
@@ -192,7 +193,7 @@ const uploadThroughServer = async ({
   fileName: string;
 }): Promise<ChecklistPhotoUploadResult> => {
   const send = (token?: string) =>
-    new Promise<{ status: number; body: string }>((resolve, reject) => {
+    new Promise<{ status: number; body: string; requestId?: string }>((resolve, reject) => {
       const form = new FormData();
       form.append("file", blob, fileName);
       form.append("category", CHECKLIST_MEDIA_CATEGORY);
@@ -201,7 +202,7 @@ const uploadThroughServer = async ({
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${getApiBaseUrl()}${MEDIA_UPLOAD_PATH}`);
       if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-      xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText });
+      xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText, requestId: xhr.getResponseHeader("X-Request-Id") ?? undefined });
       xhr.onerror = () => reject(new UploadRequestError(CHECKLIST_UPLOAD_FAILED_MESSAGE));
       xhr.ontimeout = () => reject(new UploadRequestError("Photo upload timed out.", 408));
       xhr.timeout = SERVER_UPLOAD_TIMEOUT_MS;
@@ -215,6 +216,22 @@ const uploadThroughServer = async ({
   }
 
   if (response.status < 200 || response.status >= 300) {
+    let requestId: string | undefined;
+    let message: string | undefined;
+    try {
+      const body = JSON.parse(response.body) as { requestId?: string; message?: string };
+      requestId = body.requestId;
+      message = body.message;
+    } catch {
+      // Not JSON (proxy error page): no request id to send.
+    }
+    recordAppError({
+      method: "POST",
+      apiPath: MEDIA_UPLOAD_PATH,
+      status: response.status,
+      message: message ?? `Photo upload failed with status ${response.status}.`,
+      requestId: requestId ?? response.requestId,
+    });
     throw new UploadRequestError(`Photo upload failed with status ${response.status}.`, response.status);
   }
 

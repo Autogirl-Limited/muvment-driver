@@ -1,4 +1,5 @@
 import type { ApiErrorResponse } from "./types";
+import { recordAppError } from "@/lib/support/appErrors";
 import { isAppKnownOffline, OFFLINE_ERROR_CODE, OFFLINE_ERROR_MESSAGE } from "../utils/networkStatus";
 
 export const AUTH_LOGIN_PATH = "/auth/login";
@@ -288,6 +289,17 @@ const request = async <TResponse, TBody = unknown>(
 
     if (!response.ok && !acceptedStatuses?.includes(response.status)) {
       const errorData = responseBody as ApiFailurePayload;
+      const bodyRequestId = (errorData as { requestId?: unknown } | undefined)?.requestId;
+
+      // Remembered so the driver can send this error to support from the error banner.
+      recordAppError({
+        method,
+        apiPath: path,
+        status: response.status,
+        code: (errorData as { errorCode?: string } | undefined)?.errorCode,
+        message: getApiErrorMessage(errorData, `Request failed with status ${response.status}.`),
+        requestId: typeof bodyRequestId === "string" ? bodyRequestId : response.headers.get("X-Request-Id") ?? undefined,
+      });
 
       throw new ApiRequestError({
         data: errorData,
@@ -302,11 +314,17 @@ const request = async <TResponse, TBody = unknown>(
     return responseBody as TResponse;
   } catch (error) {
     if (error instanceof ApiRequestError) {
+      // Couldn't reach the server (not known-offline): still worth sending, just without a request id.
+      if (error.code === "ERR_NETWORK") {
+        recordAppError({ method, apiPath: path, code: error.code, message: error.message });
+      }
       if (!silent) {
         log("warn", "failure", { code: error.code, message: error.message, method, status: error.status, url });
       }
       throw error;
     }
+
+    recordAppError({ method, apiPath: path, code: "ERR_UNKNOWN", message: error instanceof Error ? error.message : undefined });
 
     const requestError = new ApiRequestError({
       code: "ERR_UNKNOWN",

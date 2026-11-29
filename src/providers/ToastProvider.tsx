@@ -10,7 +10,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AlertCircle, CheckCircle2, Info } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, MessageCircle } from "lucide-react";
+import { getAccessToken } from "@/lib/api/client";
+import { latestReportable, requestErrorReport } from "@/lib/support/appErrors";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/support/supportFlags";
 
 export type ToastType = "success" | "error" | "info";
 
@@ -27,8 +30,13 @@ interface ToastItem extends Required<Omit<ToastOptions, "message" | "onPress">> 
   id: number;
   onPress?: () => void;
   message?: string;
+  /** Shown as a pill under the message, e.g. "Tap here to send this to support". */
+  actionLabel?: string;
   leaving: boolean;
 }
+
+/** An error banner shown just after a request failed can send that error to the Help chat. */
+const REPORT_WINDOW_MS = 15_000;
 
 interface ToastContextValue {
   show: (options: ToastOptions) => void;
@@ -118,6 +126,11 @@ const ToastBanner = ({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: n
       <div className="min-w-0 flex-1">
         <p className="text-headline text-text">{toast.title}</p>
         {toast.message && <p className="text-footnote mt-0.5 text-text-2">{toast.message}</p>}
+        {toast.actionLabel && (
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-[13px] font-semibold text-white">
+            <MessageCircle size={14} /> {toast.actionLabel}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -144,9 +157,24 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   const show = useCallback(
     ({ type = "info", title, message, durationMs, onPress }: ToastOptions) => {
       const id = ++toastSequence;
-      const duration = durationMs ?? (type === "error" ? 5000 : 3200);
+      let press = onPress;
+      let actionLabel: string | undefined;
+      // An error right after a failed request: offer to send it to support (only for signed-in drivers, and not
+      // from the chat itself).
+      if (type === "error" && !press && SUPPORT_CHAT_ENABLED && getAccessToken() && !window.location.pathname.startsWith("/messages")) {
+        const failure = latestReportable(REPORT_WINDOW_MS);
+        if (failure) {
+          const shown = [title, message].filter(Boolean).join(". ");
+          press = () => requestErrorReport(failure, shown);
+          actionLabel = "Tap here to send this to support";
+        }
+      }
+      const duration = durationMs ?? (type === "error" ? (actionLabel ? 9000 : 5000) : 3200);
 
-      setToasts((current) => [...current.slice(-1), { id, type, title, message, durationMs: duration, onPress, leaving: false }]);
+      setToasts((current) => [
+        ...current.slice(-1),
+        { id, type, title, message, durationMs: duration, onPress: press, actionLabel, leaving: false },
+      ]);
       timers.current.set(
         id,
         setTimeout(() => dismiss(id), duration),
