@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
+import { PhotoInsightNote, SidePhotoCheck } from "@/components/checklist/AiPhotoNotes";
 import { PhotoStepper, toShotTileState, type PhotoStep } from "@/components/checklist/PhotoStepper";
 import { PhotoUploadCard } from "@/components/checklist/PhotoUploadCard";
 import { useStepGate } from "@/hooks/useStepGate";
@@ -18,7 +20,7 @@ import {
   useTodayChecklist,
 } from "@/lib/api/hooks/usePreRideChecklist";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
-import type { ExteriorUploadImage } from "@/lib/api/types";
+import type { ExteriorSide, ExteriorUploadImage } from "@/lib/api/types";
 import {
   getChecklistStepRoute,
   getGuardedChecklistStepRoute,
@@ -50,6 +52,8 @@ const REQUIRED_LABELS: Record<RequiredKey, { title: string; subtitle: string }> 
 
 export default function ChecklistStep2Page() {
   const router = useRouter();
+  // "Ask support" on a photo the app couldn't use: sends the photo and message to the Help chat.
+  const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
   const toast = useToast();
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
@@ -313,6 +317,20 @@ export default function ChecklistStep2Page() {
                 failed={photo.status === "failed"}
                 onClick={() => void damage.retake(index, "exterior-damage")}
                 onRemove={() => void damage.remove(index)}
+                footer={
+                  photo.status === "uploaded" ? (
+                    <PhotoInsightNote
+                      imageUrl={photo.fileUrl}
+                      kind="DAMAGE"
+                      label="Damage close-up"
+                      checklistType="PRE_TRIP"
+                      trackerId={activeTrackerId || undefined}
+                      stepLabel="Damage photo"
+                      onRetake={() => void damage.retake(index, "exterior-damage")}
+                      onAskSupport={setAskIssue}
+                    />
+                  ) : undefined
+                }
               />
             ))}
             {damage.photos.length < 3 && (
@@ -335,6 +353,20 @@ export default function ChecklistStep2Page() {
                   failed={required.photos[key].status === "failed"}
                   onClick={() => void required.capture({ key, label: `exterior-${REQUIRED_IMAGE_TYPES[key]}` })}
                   onRemove={() => void required.remove(key)}
+                  footer={
+                    required.photos[key].status === "uploaded" ? (
+                      <SidePhotoCheck
+                        imageUrl={required.photos[key].fileUrl}
+                        side={REQUIRED_IMAGE_TYPES[key] as ExteriorSide}
+                        checklistType="PRE_TRIP"
+                        trackerId={activeTrackerId || undefined}
+                        vehicleId={vehicleSelection?.vehicle.id ?? assignedVehicleQuery.data?.id}
+                        stepLabel={`${REQUIRED_LABELS[key].title} photo`}
+                        onRetake={() => void required.capture({ key, label: `exterior-${REQUIRED_IMAGE_TYPES[key]}` })}
+                        onAskSupport={setAskIssue}
+                      />
+                    ) : undefined
+                  }
                 />
                 {hasSavedExteriorChecklist && !required.photos[key].localUri && (
                   <p className="text-footnote mt-1 text-text-3">Already saved. Tap Next Photo to carry on, or take it again.</p>
@@ -344,6 +376,7 @@ export default function ChecklistStep2Page() {
           })()
         )}
       </div>
+      <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
     </ChecklistShell>
   );
 }

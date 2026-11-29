@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
 import { DashboardReadingNote } from "@/components/checklist/AiPhotoNotes";
 import {
   DashboardAnalysisNotice,
@@ -59,6 +60,8 @@ const PHOTO_KEYS = ["dashboard", "driverSide", "passengerSide", "rearSeats", "bo
 
 export default function ChecklistStep3Page() {
   const router = useRouter();
+  // "Ask support" on a photo the app couldn't use: sends the photo and message to the Help chat.
+  const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
   const toast = useToast();
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
@@ -263,7 +266,7 @@ export default function ChecklistStep3Page() {
         onFuelLevelChange={readings.setFuelLevel}
       />
       {(hasDashboardUploaded || hasSavedInteriorSubmission) && (
-        <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="PRE_TRIP" />
+        <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="PRE_TRIP" onAskSupport={setAskIssue} />
       )}
 
       <ChecklistSectionTitle className="mt-2">Vehicle Features</ChecklistSectionTitle>
@@ -298,6 +301,7 @@ export default function ChecklistStep3Page() {
           />
         </>
       )}
+      <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
     </ChecklistShell>
   );
 }

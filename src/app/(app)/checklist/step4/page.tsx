@@ -6,6 +6,7 @@ import { Camera, X } from "lucide-react";
 
 import { PhotoInsightNote } from "@/components/checklist/AiPhotoNotes";
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
 import { PhotoUploadCard } from "@/components/checklist/PhotoUploadCard";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { Spinner } from "@/components/ui/Spinner";
@@ -58,6 +59,8 @@ const SELFIE_REQUIREMENTS = [
 
 export default function ChecklistStep4Page() {
   const router = useRouter();
+  // "Ask support" on a photo the app couldn't use: sends the photo and message to the Help chat.
+  const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
   const toast = useToast();
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
@@ -259,6 +262,20 @@ export default function ChecklistStep4Page() {
             failed={health.photos[key].status === "failed"}
             onClick={() => void health.capture({ key, label: `vehicle-health-${HEALTH_PHOTO_TYPES[key]}` })}
             onRemove={() => void health.remove(key)}
+            footer={
+              health.photos[key].status === "uploaded" ? (
+                <PhotoInsightNote
+                  imageUrl={health.photos[key].fileUrl}
+                  kind={HEALTH_PHOTO_TYPES[key]}
+                  label={HEALTH_LABELS[key].title}
+                  checklistType="PRE_TRIP"
+                  trackerId={activeTrackerId || undefined}
+                  stepLabel={`${HEALTH_LABELS[key].title} photo`}
+                  onRetake={() => void health.capture({ key, label: `vehicle-health-${HEALTH_PHOTO_TYPES[key]}` })}
+                  onAskSupport={setAskIssue}
+                />
+              ) : undefined
+            }
           />
         ))}
 
@@ -329,10 +346,15 @@ export default function ChecklistStep4Page() {
               label="Driver selfie"
               checklistType="PRE_TRIP"
               trackerId={activeTrackerId}
+              problemsOnly={false}
+              stepLabel="Selfie"
+              onRetake={openCamera}
+              onAskSupport={setAskIssue}
             />
           </div>
         )}
-      </ChecklistShell>
+        <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
+    </ChecklistShell>
 
       <AlertDialog
         open={isConfirmVisible}
