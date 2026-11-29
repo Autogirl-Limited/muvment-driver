@@ -20,6 +20,7 @@ import { usePilotReportGate } from "@/providers/PilotReportGateProvider";
 import { useDriverTripStatistics, useDriverTrips } from "@/lib/api/hooks/useTrips";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
 import { InvoiceContinueCard } from "@/components/checklist/InvoiceContinueCard";
+import { MaintenanceHomeCard } from "@/components/maintenance/MaintenanceHomeCard";
 import { ReportContinueCard } from "@/components/checklist/ReportContinueCard";
 import { readChecklistVehicleSelection, type ChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
 import { getDriverTripTab, toDriverTripCardModel } from "@/lib/utils/driverTrips";
@@ -299,6 +300,8 @@ export default function HomePage() {
           )}
         </section>
       )}
+
+      <MaintenanceHomeCard />
 
       <AlertDialog
         open={confirmRemoveInvoice}

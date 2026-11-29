@@ -22,6 +22,7 @@ import {
   Shield,
   Smartphone,
   Sun,
+  Wrench,
 } from "lucide-react";
 
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
@@ -44,7 +45,6 @@ import { useInstallPrompt } from "@/providers/InstallPromptProvider";
 import { useTheme, type ThemePreference } from "@/providers/ThemeProvider";
 import { useToast } from "@/providers/ToastProvider";
 
-const SUPPORT_EMAIL = "info@autogirl.ng";
 
 const THEME_OPTIONS: Array<{ icon: typeof Sun; label: string; value: ThemePreference }> = [
   { icon: Smartphone, label: "System", value: "system" },
@@ -284,13 +284,6 @@ export default function SettingsPage() {
     }
   };
 
-  const reportProblem = () => {
-    const subject = encodeURIComponent("Muvment Driver App Problem Report");
-    const body = encodeURIComponent("Please describe the problem you experienced:\n\n");
-
-    window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
-  };
-
   return (
     <Screen withTabBar>
       <DashboardHeader title="Settings" />
@@ -401,10 +394,16 @@ export default function SettingsPage() {
 
         <ListGroup header="Support">
           <ListRow
+            icon={<Wrench size={18} />}
+            title="Car maintenance"
+            description="Ask for car repair and see updates"
+            onClick={() => router.push("/maintenance")}
+          />
+          <ListRow
             icon={<AlertCircle size={18} />}
-            title="Report a Problem"
-            description="Contact support about an app issue"
-            onClick={reportProblem}
+            title="Chat with Support"
+            description="Send a message, photo or voice note"
+            onClick={() => router.push("/messages")}
           />
           <ListRow
             icon={<Shield size={18} />}
