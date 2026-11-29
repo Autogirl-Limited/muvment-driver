@@ -18,6 +18,8 @@ const KNOWN_PREFIXES = [
   "/settings",
   "/checklist-history",
   "/incident-reports",
+  "/maintenance",
+  "/messages",
 ];
 
 export const toAppPath = (url?: string | null): string | undefined => {
