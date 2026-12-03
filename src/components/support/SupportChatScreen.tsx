@@ -298,7 +298,14 @@ export const SupportChatScreen = () => {
       : "We usually reply in a few minutes";
 
   return (
-    <div className="fixed inset-x-0 top-0 flex flex-col bg-bg" style={{ height: viewportHeight ?? "100dvh" }}>
+    <div
+      className="fixed inset-x-0 flex flex-col bg-bg"
+      style={{
+        // Below the support access banner, when an admin is in the account.
+        top: "var(--support-banner-h, 0px)",
+        height: `calc(${viewportHeight ? `${viewportHeight}px` : "100dvh"} - var(--support-banner-h, 0px))`,
+      }}
+    >
       {/* Header */}
       <header className="glass safe-top z-10 flex items-center gap-2 border-b px-2 pb-2 pt-2">
         <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.replace("/home"))} className="pressable flex h-11 w-11 items-center justify-center rounded-full text-accent" aria-label="Back">

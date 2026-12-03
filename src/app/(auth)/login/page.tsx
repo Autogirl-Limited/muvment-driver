@@ -26,6 +26,15 @@ export default function LoginPage() {
   const [emailError, setEmailError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
 
+  // An admin's support access ended (its hour was up, or they ended it).
+  const supportAccessEnded = searchParams.get("support_access") === "ended";
+  useEffect(() => {
+    if (supportAccessEnded) {
+      toast.success("Support session ended", "You have been signed out of the driver's account.");
+      router.replace("/login");
+    }
+  }, [router, supportAccessEnded, toast]);
+
   // Remember the last signed-in email, so a returning driver only types a password.
   useEffect(() => {
     const remembered = storage.get(LAST_EMAIL_KEY);

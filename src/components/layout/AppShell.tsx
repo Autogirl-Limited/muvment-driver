@@ -12,6 +12,7 @@ import { resumeTripTrackingIfNeeded } from "@/lib/tracking/tripLocationTracker";
 import { InstallPromptProvider } from "@/providers/InstallPromptProvider";
 import { PilotReportGateProvider } from "@/providers/PilotReportGateProvider";
 import { ReportErrorSheet } from "@/components/support/ReportErrorSheet";
+import { SupportAccessBanner } from "@/components/support/SupportAccessBanner";
 
 /**
  * Wraps every signed-in screen: live notification socket, resuming location
@@ -56,7 +57,9 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
 
   return (
     <InstallPromptProvider>
-      <div className="mx-auto w-full max-w-lg">
+      {/* An admin in this account through support access: a strip above everything; the app starts below it. */}
+      <SupportAccessBanner />
+      <div className="mx-auto w-full max-w-lg" style={{ paddingTop: "var(--support-banner-h, 0px)" }}>
         <NotificationSocketBridge />
         <RideActionQueueSync />
         <PushRegistration />

@@ -68,7 +68,7 @@ export default function ProfilePhotoPage() {
   };
 
   return (
-    <div className="flex h-dvh flex-col bg-bg">
+    <div className="flex h-app flex-col bg-bg">
       <div className="flex h-[52px] items-center px-2" style={{ paddingTop: "var(--safe-top)", height: "calc(52px + var(--safe-top))" }}>
         {!isRequired && <BackButton label="Profile" href="/profile" />}
       </div>

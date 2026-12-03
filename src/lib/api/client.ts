@@ -9,6 +9,8 @@ export const AUTH_RESEND_VERIFICATION_OTP_PATH = "/auth/resend-verification-otp"
 export const AUTH_FORGOT_PASSWORD_PATH = "/auth/forgot-password";
 export const AUTH_RESET_PASSWORD_PATH = "/auth/reset-password";
 export const DRIVER_APPLICATIONS_PATH = "/driver-applications";
+/** Support access link (an admin opening this account); sent without any saved sign-in. */
+export const AUTH_SUPPORT_ACCESS_REDEEM_PATH = "/auth/support-access/redeem";
 
 const AUTH_EXEMPT_PATHS = [
   AUTH_LOGIN_PATH,
@@ -18,8 +20,9 @@ const AUTH_EXEMPT_PATHS = [
   AUTH_FORGOT_PASSWORD_PATH,
   AUTH_RESET_PASSWORD_PATH,
   DRIVER_APPLICATIONS_PATH,
+  AUTH_SUPPORT_ACCESS_REDEEM_PATH,
 ] as const;
-const REFRESH_EXEMPT_PATHS = [AUTH_LOGIN_PATH, AUTH_REFRESH_PATH] as const;
+const REFRESH_EXEMPT_PATHS = [AUTH_LOGIN_PATH, AUTH_REFRESH_PATH, AUTH_SUPPORT_ACCESS_REDEEM_PATH] as const;
 
 const IS_DEV = process.env.NODE_ENV === "development";
 
