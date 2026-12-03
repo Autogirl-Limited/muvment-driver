@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
 import { DashboardReadingNote } from "@/components/checklist/AiPhotoNotes";
 import {
   DashboardAnalysisNotice,
@@ -58,6 +59,8 @@ const INTERIOR_LABELS: Record<(typeof PHOTO_KEYS)[number], { title: string; subt
 
 export default function PostRideStep3Page() {
   const router = useRouter();
+  // "Ask support" on a photo the app couldn't use: sends the photo and message to the Help chat.
+  const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
   const toast = useToast();
   const activeTrackerId = useSearchParams().get("trackerId")?.trim() ?? "";
   const aggregateQuery = usePostRideChecklistAggregate(activeTrackerId);
@@ -275,8 +278,9 @@ export default function PostRideStep3Page() {
         onFuelLevelChange={readings.setFuelLevel}
       />
       {(hasDashboardUploaded || hasSavedInteriorSubmission) && (
-        <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="POST_TRIP" />
+        <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="POST_TRIP" onAskSupport={setAskIssue} />
       )}
+      <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
     </ChecklistShell>
   );
 }

@@ -28,8 +28,10 @@ const getApiMessage = (payload: unknown, fallback: string) => {
   return typeof message === "string" && message ? message : fallback;
 };
 
-/** Reads the `exp` claim of a JWT access token, in ms. Returns undefined for opaque tokens. */
-const getTokenExpiryMs = (token: string): number | undefined => {
+type TokenClaims = { exp?: number; sub?: string; role?: string; sas?: string; sadm?: string };
+
+/** The claims of a JWT access token (not verified: the API verifies every request). Undefined for opaque tokens. */
+const readTokenClaims = (token: string): TokenClaims | undefined => {
   try {
     const [, payload] = token.split(".");
 
@@ -37,14 +39,19 @@ const getTokenExpiryMs = (token: string): number | undefined => {
       return undefined;
     }
 
-    const json = JSON.parse(
+    return JSON.parse(
       Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"),
-    ) as { exp?: number };
-
-    return typeof json.exp === "number" ? json.exp * 1000 : undefined;
+    ) as TokenClaims;
   } catch {
     return undefined;
   }
+};
+
+/** Reads the `exp` claim of a JWT access token, in ms. Returns undefined for opaque tokens. */
+const getTokenExpiryMs = (token: string): number | undefined => {
+  const exp = readTokenClaims(token)?.exp;
+
+  return typeof exp === "number" ? exp * 1000 : undefined;
 };
 
 const isRefreshTokenRejected = (status: number) => status === 400 || status === 401 || status === 403;
@@ -95,6 +102,48 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn: "/login",
   },
   providers: [
+    /*
+     * Support access: an admin opened this driver's account from the admin portal. The /support-access page
+     * redeems the one-time link in the browser (the backend only accepts it from this app's origin) and signs in
+     * here with the one-hour token it got. There is no refresh token, so the session ends with the token.
+     */
+    Credentials({
+      id: "support-access",
+      name: "Support access",
+      credentials: {
+        accessToken: { label: "Access token", type: "text" },
+        adminName: { label: "Admin", type: "text" },
+        firstName: { label: "First name", type: "text" },
+        lastName: { label: "Last name", type: "text" },
+        email: { label: "Email", type: "text" },
+      },
+      async authorize(credentials) {
+        const accessToken = String(credentials?.accessToken ?? "");
+        const claims = readTokenClaims(accessToken);
+        const expiresAt = typeof claims?.exp === "number" ? claims.exp * 1000 : undefined;
+
+        if (!claims?.sas || !claims.sub || claims.role !== "DRIVER" || !expiresAt || expiresAt <= Date.now()) {
+          throw new LoginError("This support access link is not valid any more. Open a new one from the admin portal.");
+        }
+
+        const firstName = String(credentials?.firstName ?? "") || undefined;
+        const lastName = String(credentials?.lastName ?? "") || undefined;
+        const email = String(credentials?.email ?? "");
+
+        return {
+          id: claims.sub,
+          email,
+          name: [firstName, lastName].filter(Boolean).join(" ") || email,
+          firstName,
+          lastName,
+          accessToken,
+          refreshToken: "",
+          supportSessionId: claims.sas,
+          supportExpiresAt: expiresAt,
+          supportAdminName: String(credentials?.adminName ?? "") || undefined,
+        };
+      },
+    }),
     Credentials({
       name: "Muvment",
       credentials: {
@@ -163,13 +212,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return {
           ...token,
           accessToken: user.accessToken,
-          refreshToken: user.refreshToken,
+          refreshToken: user.refreshToken || undefined,
           accessTokenExpiresAt: getTokenExpiryMs(user.accessToken),
           userId: user.id,
           firstName: user.firstName,
           lastName: user.lastName,
+          supportSessionId: user.supportSessionId,
+          supportExpiresAt: user.supportExpiresAt,
+          supportAdminName: user.supportAdminName,
           error: undefined,
         };
+      }
+
+      // Support access has no refresh token: it simply ends when its hour is up.
+      if (token.supportSessionId) {
+        return token.supportExpiresAt && Date.now() >= token.supportExpiresAt
+          ? { ...token, error: "RefreshFailed" }
+          : token;
       }
 
       // The client calls `update({ refresh: true })` after a 401 from the API.
@@ -197,6 +256,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         firstName: token.firstName,
         lastName: token.lastName,
       };
+      session.supportAccess = token.supportSessionId
+        ? {
+            sessionId: token.supportSessionId,
+            expiresAt: token.supportExpiresAt ?? 0,
+            adminName: token.supportAdminName,
+          }
+        : undefined;
 
       return session;
     },

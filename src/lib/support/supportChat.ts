@@ -101,6 +101,28 @@ export const supportApi = {
   typing: async () => {
     await apiFetchClient.post(`${BASE}/typing`, {});
   },
+  /** A pilot-report problem (the photo and what the app said) sent to the support chat. */
+  reportChecklistIssue: async (body: {
+    clientId: string;
+    checklistType: "PRE_TRIP" | "POST_TRIP";
+    stepLabel: string;
+    imageUrl?: string;
+    appMessage?: string;
+    note?: string;
+  }) => (await apiFetchClient.post<ApiResponse<SupportMessage>, typeof body>(`${BASE}/report-checklist-issue`, body)).data.data,
+  /** An app error (what failed, the message, the request id) sent to the support chat. */
+  reportError: async (body: {
+    clientId: string;
+    requestId?: string;
+    screen: string;
+    message?: string;
+    method?: string;
+    apiPath?: string;
+    httpStatus?: number;
+    errorCode?: string;
+    occurredAt: string;
+    note?: string;
+  }) => (await apiFetchClient.post<ApiResponse<SupportMessage>, typeof body>(`${BASE}/report-error`, body)).data.data,
   rate: async (caseId: string, rating: "HELPFUL" | "NOT_HELPFUL") =>
     (await apiFetchClient.post<ApiResponse<SupportCaseView>, { rating: string }>(`${BASE}/cases/${caseId}/rating`, { rating }))
       .data.data,

@@ -16,7 +16,8 @@ const PUBLIC_ROUTES = [
   "/bd-success",
 ];
 
-const ALWAYS_PUBLIC = ["/privacy-policy", "/terms-of-use", "/~offline"];
+// /support-access: an admin's support link signs in over whatever this browser holds.
+const ALWAYS_PUBLIC = ["/privacy-policy", "/terms-of-use", "/~offline", "/support-access"];
 
 const SESSION_COOKIES = [
   "__Secure-authjs.session-token",

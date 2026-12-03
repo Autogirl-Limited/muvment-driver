@@ -40,6 +40,7 @@ import {
 } from "@/lib/support/supportChat";
 import { SUPPORT_UPLOAD_FAILED, prepareSupportFile, uploadSupportFile } from "@/lib/support/supportUpload";
 import { useVoiceRecorder } from "@/lib/support/useVoiceRecorder";
+import { requestErrorReport, screenLabel, useAppErrors } from "@/lib/support/appErrors";
 import { Sheet } from "@/components/ui/Dialog";
 import { useToast } from "@/providers/ToastProvider";
 import { SupportBubble } from "./SupportBubble";
@@ -112,6 +113,10 @@ export const SupportChatScreen = () => {
   const galleryRef = useRef<HTMLInputElement>(null);
   const held = useRef(new Map<string, { file: File; kind: SupportMessageKind; seconds?: number }>());
   const lastTyping = useRef(0);
+
+  // An app error the driver hasn't sent yet (last 30 minutes): offer it right above the message box.
+  const appErrors = useAppErrors();
+  const unsentError = useMemo(() => appErrors.find((e) => !e.reported && Date.now() - e.at < 30 * 60_000), [appErrors]);
 
   const lastStaffId = useMemo(() => [...messages].reverse().find((m) => m.senderType === "STAFF")?.id, [messages]);
   useMarkSupportRead(true, lastStaffId);
@@ -293,7 +298,14 @@ export const SupportChatScreen = () => {
       : "We usually reply in a few minutes";
 
   return (
-    <div className="fixed inset-x-0 top-0 flex flex-col bg-bg" style={{ height: viewportHeight ?? "100dvh" }}>
+    <div
+      className="fixed inset-x-0 flex flex-col bg-bg"
+      style={{
+        // Below the support access banner, when an admin is in the account.
+        top: "var(--support-banner-h, 0px)",
+        height: `calc(${viewportHeight ? `${viewportHeight}px` : "100dvh"} - var(--support-banner-h, 0px))`,
+      }}
+    >
       {/* Header */}
       <header className="glass safe-top z-10 flex items-center gap-2 border-b px-2 pb-2 pt-2">
         <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.replace("/home"))} className="pressable flex h-11 w-11 items-center justify-center rounded-full text-accent" aria-label="Back">
@@ -432,6 +444,21 @@ export const SupportChatScreen = () => {
         <input ref={videoRef} type="file" accept="video/*" capture="environment" hidden onChange={(e) => onPicked(e.target.files, videoRef.current)} />
         <input ref={galleryRef} type="file" accept="image/*,video/*" hidden onChange={(e) => onPicked(e.target.files, galleryRef.current)} />
 
+        {unsentError && !voice.recording && (
+          <button
+            type="button"
+            onClick={() => requestErrorReport(unsentError)}
+            className="pressable mb-2 flex w-full items-center gap-3 rounded-[16px] bg-danger-soft px-3.5 py-2.5 text-left text-danger-text"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold">Send the error you got</span>
+              <span className="block truncate text-[13px] opacity-90">
+                {screenLabel(unsentError.screen)} · {new Date(unsentError.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+              </span>
+            </span>
+            <SendHorizontal size={20} />
+          </button>
+        )}
         {voice.recording ? (
           <div className="flex items-center gap-2">
             <button type="button" onClick={voice.cancel} className="pressable flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger" aria-label="Delete recording">

@@ -42,6 +42,7 @@ import { getUserDisplayName } from "@/lib/utils/userProfile";
 import { useBankAccount } from "@/lib/api/hooks/useBankAccount";
 import { clearOfflineCache } from "@/lib/offline/queryPersistence";
 import { ensurePushSubscription, removePushSubscription } from "@/lib/push/webPush";
+import { endSupportAccessOnServer, isSupportAccessActive, setSupportAccessUntil } from "@/lib/support/supportAccess";
 import { useInstallPrompt } from "@/providers/InstallPromptProvider";
 import { useTheme, type ThemePreference } from "@/providers/ThemeProvider";
 import { useToast } from "@/providers/ToastProvider";
@@ -269,9 +270,15 @@ export default function SettingsPage() {
     setSigningOut(true);
 
     try {
-      // Stop pushes to this phone before the session goes away.
-      // Best-effort: with no signal the backend drops dead endpoints itself.
-      await removePushSubscription().catch(() => undefined);
+      if (isSupportAccessActive()) {
+        // An admin in support access: end it on the server so the link's token stops working now.
+        await endSupportAccessOnServer();
+        setSupportAccessUntil(null);
+      } else {
+        // Stop pushes to this phone before the session goes away.
+        // Best-effort: with no signal the backend drops dead endpoints itself.
+        await removePushSubscription().catch(() => undefined);
+      }
       await clearOfflineCache(queryClient);
       await signOut({ redirect: false });
       toast.success("Signed out successfully");
