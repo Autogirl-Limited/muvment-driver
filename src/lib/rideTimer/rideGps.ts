@@ -16,6 +16,7 @@ import type { RideGps } from "../api/types";
 import { toLagosLocalIso } from "../utils/lagosTime";
 import { getDistanceMeters, isValidCoordinate, type MapCoordinate } from "../utils/geo";
 import { getTrackerState, notifyLocationAvailable, subscribeToTracker } from "../tracking/tripLocationTracker";
+import { isSupportAccessActive } from "../support/supportAccess";
 
 /** Backend defaults (`tracking.arrival-radius-meters`, `tracking.max-accuracy-meters`). */
 export const RIDE_GPS_RADIUS_METERS = 150;
@@ -171,6 +172,8 @@ const toRideGps = (fix: RideFix): RideGps => ({
  * one straight away; otherwise a new reading within `waitMs`.
  */
 export const captureRideGps = async (tapAtMs: number, waitMs = RIDE_GPS_WAIT_MS): Promise<RideGpsCapture> => {
+  // An admin in support access is not at the pickup: their location is no evidence of the ride.
+  if (isSupportAccessActive()) return { gps: null, denied: false };
   if (getLocationPermission() === "unsupported") return { gps: null, denied: false };
 
   const known = freshAt(getLatestRideFix(), tapAtMs);

@@ -497,7 +497,7 @@ export const TripNavigationView = ({
   const routeColor = isDark ? "#4F9BFF" : "#0673FF";
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-bg">
+    <div className="relative h-app w-full overflow-hidden bg-bg">
       <MapContainer
         center={toLatLng(initialCenter)}
         zoom={driverCoordinate ? 16 : 13}

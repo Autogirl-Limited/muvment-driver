@@ -21,7 +21,7 @@ export const Screen = ({ children, className = "", withTabBar = false, style, ..
   };
 
   return (
-    <div className={`scroll-y relative flex h-dvh flex-col bg-bg ${className}`} style={mergedStyle} {...rest}>
+    <div className={`scroll-y relative flex h-app flex-col bg-bg ${className}`} style={mergedStyle} {...rest}>
       {children}
     </div>
   );

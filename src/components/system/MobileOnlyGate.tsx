@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { QRCodeSVG } from "qrcode.react";
 import { Smartphone } from "lucide-react";
+
+import { isSupportAccessActive } from "@/lib/support/supportAccess";
 
 const ALLOW_DESKTOP = process.env.NEXT_PUBLIC_ALLOW_DESKTOP === "true";
 const DESKTOP_MIN_WIDTH = 820;
@@ -22,10 +26,15 @@ const isDesktopBrowser = () => {
 /**
  * Muvment Driver is a phone app. On a desktop browser we show a hand-off
  * screen with a QR code to the same URL instead of a stretched layout.
+ * Not for an admin in support access: they work from a laptop (the app keeps its phone width).
  */
 export const MobileOnlyGate = ({ children }: { children: ReactNode }) => {
   const [blocked, setBlocked] = useState(false);
   const [href, setHref] = useState("");
+  const pathname = usePathname();
+  // Re-check when the session arrives: support access is known only once it has loaded.
+  const { data: session } = useSession();
+  const supportSession = Boolean(session?.supportAccess);
 
   useEffect(() => {
     if (ALLOW_DESKTOP) {
@@ -33,7 +42,8 @@ export const MobileOnlyGate = ({ children }: { children: ReactNode }) => {
     }
 
     const evaluate = () => {
-      setBlocked(isDesktopBrowser());
+      const support = supportSession || pathname === "/support-access" || isSupportAccessActive();
+      setBlocked(!support && isDesktopBrowser());
       setHref(window.location.href);
     };
 
@@ -41,7 +51,7 @@ export const MobileOnlyGate = ({ children }: { children: ReactNode }) => {
     window.addEventListener("resize", evaluate);
 
     return () => window.removeEventListener("resize", evaluate);
-  }, []);
+  }, [pathname, supportSession]);
 
   if (!blocked) {
     return <>{children}</>;

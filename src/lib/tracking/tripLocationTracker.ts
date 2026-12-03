@@ -1,6 +1,7 @@
 import { apiFetchClient, ApiRequestError } from "../api/client";
 import { isAppKnownOffline } from "../utils/networkStatus";
 import { storage } from "../utils/storage";
+import { isSupportAccessActive } from "../support/supportAccess";
 
 /**
  * Shares the driver's GPS with the passenger's live map while a trip is active.
@@ -311,6 +312,10 @@ export const startTripTracking = async (tripId: string): Promise<void> => {
   if (typeof navigator === "undefined") {
     return;
   }
+  // An admin in support access is not with the car: their location isn't the trip's.
+  if (isSupportAccessActive()) {
+    return;
+  }
   if (state.tripId === tripId && state.status !== "idle") {
     return;
   }
@@ -362,6 +367,9 @@ export const stopTripTracking = async (): Promise<void> => {
 
 /** On app start: continue sharing for a trip that was active when the tab was closed. */
 export const resumeTripTrackingIfNeeded = async () => {
+  if (isSupportAccessActive()) {
+    return;
+  }
   const storedTripId = storage.get(ACTIVE_TRIP_KEY);
   if (storedTripId) {
     await startTripTracking(storedTripId);

@@ -10,6 +10,7 @@
 import { apiFetchClient } from "../api/client";
 import type { PushConfigResponse, RegisterPushTokenPayload } from "../api/types";
 import { storage } from "../utils/storage";
+import { isSupportAccessActive } from "../support/supportAccess";
 
 export const PUSH_CONFIG_PATH = "/driver-app/devices/push-config";
 export const PUSH_TOKEN_PATH = "/driver-app/devices/push-token";
@@ -87,7 +88,8 @@ const sameKey = (subscription: PushSubscription, publicKey: Uint8Array) => {
  * subscription is now registered.
  */
 export const ensurePushSubscription = async (): Promise<boolean> => {
-  if (!isPushSupported() || Notification.permission !== "granted") {
+  // The driver's notifications must not come to an admin's browser in support access.
+  if (isSupportAccessActive() || !isPushSupported() || Notification.permission !== "granted") {
     return false;
   }
 
