@@ -16,6 +16,8 @@ import { useResetPassword } from "@/lib/api/hooks/useAuth";
 import { usePasswordReset } from "@/providers/PasswordResetProvider";
 import { useToast } from "@/providers/ToastProvider";
 
+const OTP_ERROR_PATTERN = /\b(otp|code|expired|token)\b/i;
+
 export default function CreatePasswordPage() {
   const router = useRouter();
   const toast = useToast();
@@ -54,7 +56,18 @@ export default function CreatePasswordPage() {
       toast.success("Password Updated");
       router.replace("/login");
     } catch (error) {
-      toast.error("Failed to reset password", getApiErrorMessage(error) || "Please try again");
+      const message = getApiErrorMessage(error);
+
+      // The code is only checked here, so a bad/expired code must send the user
+      // back to re-enter it (email is kept so they can resend).
+      if (message && OTP_ERROR_PATTERN.test(message)) {
+        passwordReset.setOtp("");
+        toast.error("Verification code problem", message);
+        router.replace("/verify-code");
+        return;
+      }
+
+      toast.error("Failed to reset password", message || "Please try again");
     }
   };
 

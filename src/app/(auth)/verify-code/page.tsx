@@ -60,8 +60,9 @@ export default function VerifyCodePage() {
       return;
     }
 
+    // The backend has no check-only endpoint: the code is validated when the new
+    // password is submitted, so don't claim success here.
     passwordReset.setOtp(otpCode);
-    toast.success("Successful");
     router.replace("/create-password");
   };
 
