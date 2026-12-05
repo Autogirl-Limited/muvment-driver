@@ -27,6 +27,11 @@ export interface RidePause {
   resumedAt?: string | null;
   reason: RidePauseReason;
   note?: string | null;
+  /** Who paused: the driver, or customer support for them. */
+  pausedByKind?: "DRIVER" | "SUPPORT" | null;
+  pausedByName?: string | null;
+  resumedByKind?: "DRIVER" | "SUPPORT" | null;
+  resumedByName?: string | null;
 }
 
 export interface RideTimer {
@@ -37,6 +42,8 @@ export interface RideTimer {
   startMethod?: RideStartMethod | null;
   actualEndAt?: string | null;
   endMethod?: RideEndMethod | null;
+  /** The customer support member who ended the ride for the driver (endMethod SUPPORT). */
+  endedByName?: string | null;
   paused: boolean;
   currentPause?: RidePause | null;
   pauses?: RidePause[] | null;
