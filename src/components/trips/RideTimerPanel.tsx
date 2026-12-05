@@ -63,7 +63,14 @@ export const RideCounter = ({
   const pauseReason = timer?.currentPause?.reason ? PAUSE_REASON_LABELS[timer.currentPause.reason] : undefined;
   const subline =
     view.tone === "paused"
-      ? [pauseReason, clock.pastBookedEnd ? "extra time" : "time left", "booked time keeps running"].filter(Boolean).join(" · ")
+      ? [
+          timer?.currentPause?.pausedByKind === "SUPPORT" ? "Paused by support" : undefined,
+          pauseReason,
+          clock.pastBookedEnd ? "extra time" : "time left",
+          "booked time keeps running",
+        ]
+          .filter(Boolean)
+          .join(" · ")
       : view.tone === "extra"
         ? `Booked end ${bookedEnd ?? "—"} has passed`
         : bookedEnd
@@ -238,7 +245,7 @@ export const RideEndedSummary = ({ timer }: { timer: RideTimer }) => {
         />
         <SummaryRow
           label="Ended"
-          value={`${formatLagosTime(timer.actualEndAt) ?? "—"}${timer.endMethod === "SUPPORT" ? " (by support)" : ""}`}
+          value={`${formatLagosTime(timer.actualEndAt) ?? "—"}${timer.endMethod === "SUPPORT" ? ` (by support${timer.endedByName ? `: ${timer.endedByName}` : ""})` : ""}`}
         />
         <SummaryRow label="Booked end" value={formatLagosTime(timer.bookedEndAt) ?? "—"} />
         <SummaryRow label="Extra time" value={extraMinutes > 0 ? formatMinutes(extraMinutes) : "None"} tone={extraMinutes > 0 ? "warning" : undefined} />
