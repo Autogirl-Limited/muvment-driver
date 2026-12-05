@@ -2,8 +2,8 @@
  * Bank logos bundled in /public/banks (copied from the mobile app), matched
  * the same way the mobile app and admin app do: by a phrase in the bank's
  * name first, then by its CBN / NIP code. Order matters: "first city" before
- * "first". The backend also serves logos (`GET /banks/{code}/logo`); these
- * bundled ones show at once and cover banks it has none for.
+ * "first". Logos come from our bank API (`GET /banks/{code}/logo`) first; these
+ * bundled ones are only the fallback for banks it has none for (see BankLogo).
  */
 const LOGO_FILES = {
   gtbank: "gtbank.webp",
