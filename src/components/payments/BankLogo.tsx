@@ -33,10 +33,11 @@ export const bankLogoUrl = (bankCode?: string | null) => {
 };
 
 /**
- * A bank's logo on a small tile. The logo bundled with the app shows at once;
- * for a bank without one, the backend's logo loads over a coloured square with
- * the bank's first letter, which stays if it can't. Logos sit on white
- * (they're drawn for white), in dark mode too.
+ * A bank's logo on a small tile. The logo comes from our bank API
+ * (`GET /banks/{code}/logo`), which keeps each bank's current logo; the logo
+ * bundled with the app is used only when the API has none or can't be reached.
+ * A coloured square with the bank's first letter shows until a logo loads, and
+ * stays if none can. Logos sit on white (they're drawn for white), in dark mode too.
  */
 export const BankLogo = ({
   bankName,
@@ -49,12 +50,15 @@ export const BankLogo = ({
   size?: number;
   className?: string;
 }) => {
-  // The bundled logo needs no network; the backend is asked only when there is none.
-  const url = bankLogoPath(bankName, bankCode) ?? bankLogoUrl(bankCode);
-  const [failedUrl, setFailedUrl] = useState<string>();
+  // Our bank API first; the bundled copy only if the API has no logo for this bank.
+  const candidates = [bankLogoUrl(bankCode), bankLogoPath(bankName, bankCode)].filter(
+    (candidate, index, all): candidate is string => Boolean(candidate) && all.indexOf(candidate) === index,
+  );
+  const [failedUrls, setFailedUrls] = useState<string[]>([]);
   const [loadedUrl, setLoadedUrl] = useState<string>();
+  const url = candidates.find((candidate) => !failedUrls.includes(candidate) && !failedLogos.has(candidate));
   const name = bankName?.trim() || "Bank";
-  const showImage = Boolean(url) && url !== failedUrl && !failedLogos.has(url ?? "");
+  const showImage = Boolean(url);
   const isLoaded = Boolean(url) && url === loadedUrl;
 
   return (
@@ -81,8 +85,9 @@ export const BankLogo = ({
           loading="lazy"
           onLoad={() => setLoadedUrl(url)}
           onError={() => {
-            failedLogos.add(url ?? "");
-            setFailedUrl(url);
+            if (!url) return;
+            failedLogos.add(url);
+            setFailedUrls((failed) => [...failed, url]);
           }}
           className={`absolute inset-0 h-full w-full bg-white object-contain p-[12%] transition-opacity duration-200 ${
             isLoaded ? "opacity-100" : "opacity-0"
