@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Car, ChevronRight, Clock, Navigation, Phone, Wallet } from "lucide-react";
+import { CalendarDays, Car, ChevronRight, Clock, Navigation, Phone, Ticket, Wallet } from "lucide-react";
 
 import { CallSheet } from "@/components/trips/CallSheet";
 import { LocationItem } from "@/components/trips/LocationItem";
@@ -191,6 +191,14 @@ export default function TripDetailPage() {
       toast.success("Ride ended", "Your ride times are shown below.");
     }
   };
+
+  // Airport parking is paid on the way out, so the ticket can be claimed while the trip is still going.
+  const canClaimAirportTicket =
+    status === "CHECKED_IN" ||
+    status === "AWAITING_PICKUP" ||
+    status === "RUNNING_LATE" ||
+    status === "ONGOING" ||
+    status === "EXTRA_TIME";
 
   const actionConfig = (() => {
     const pending = transitionDriverTripStatus.isPending;
@@ -408,6 +416,18 @@ export default function TripDetailPage() {
               icon={"icon" in actionConfig ? actionConfig.icon : undefined}
             >
               {actionConfig.title}
+            </Button>
+          </div>
+        )}
+
+        {canClaimAirportTicket && (
+          <div className={actionConfig ? "mt-3" : "mt-8"}>
+            <Button
+              variant="outline"
+              icon={<Ticket size={18} />}
+              onClick={() => router.push(`/payments/new?tripId=${encodeURIComponent(tripId)}&type=AIRPORT_TICKET`)}
+            >
+              Request airport ticket payment
             </Button>
           </div>
         )}
