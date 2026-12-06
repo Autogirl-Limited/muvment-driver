@@ -36,7 +36,8 @@ export default function ResetPasswordPage() {
       await forgotPassword.mutateAsync({ email: trimmedEmail });
       passwordReset.setEmail(trimmedEmail);
       passwordReset.setOtp("");
-      toast.success("Verification code sent");
+      // The API answers every email the same way, so the app can't say a code was definitely sent.
+      toast.success("Check your email", "If an account exists for this email, we've sent it a code");
       router.push("/verify-code");
     } catch (error) {
       toast.error("Failed to send code", getApiErrorMessage(error) || "Please check the email and try again");
