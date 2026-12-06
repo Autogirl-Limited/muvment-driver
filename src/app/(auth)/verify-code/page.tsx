@@ -73,7 +73,7 @@ export default function VerifyCodePage() {
     try {
       await forgotPassword.mutateAsync({ email: passwordReset.email });
       setTimer(RESEND_TIMER_SECONDS);
-      toast.success("Verification code sent");
+      toast.success("Check your email", "If an account exists for this email, we've sent it a new code");
     } catch (error) {
       toast.error("Failed to resend code", getApiErrorMessage(error) || "Please try again");
     }
@@ -85,9 +85,11 @@ export default function VerifyCodePage() {
       <div className="anim-rise-in px-6 pt-2">
         <h1 className="text-large-title mb-2 text-text">Check your email</h1>
         <p className="text-body mb-8 text-text-2">
-          We&apos;ve sent a 6-digit code to
+          If an account exists for
           <br />
           <span className="font-medium text-text underline decoration-text-4 underline-offset-2">{maskedEmail}</span>
+          <br />
+          we&apos;ve sent it a 6-digit code.
         </p>
 
         <p className="text-callout font-medium text-text">Enter OTP</p>

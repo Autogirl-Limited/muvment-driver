@@ -11,10 +11,14 @@ import {
 } from "@/components/ui/PasswordRequirementChecklist";
 import { NavBar, Screen } from "@/components/ui/Screen";
 import { TextField } from "@/components/ui/TextField";
-import { getApiErrorMessage } from "@/lib/api/errors";
+import { getApiErrorMessage, getApiErrorStatus } from "@/lib/api/errors";
 import { useResetPassword } from "@/lib/api/hooks/useAuth";
 import { usePasswordReset } from "@/providers/PasswordResetProvider";
 import { useToast } from "@/providers/ToastProvider";
+
+/** The API answers a wrong code, an expired code and an unknown email alike: 400 "Invalid or expired OTP." */
+const isResetCodeError = (error: unknown) =>
+  getApiErrorStatus(error) === 400 && /otp|code|expired/i.test(getApiErrorMessage(error) ?? "");
 
 export default function CreatePasswordPage() {
   const router = useRouter();
@@ -54,6 +58,14 @@ export default function CreatePasswordPage() {
       toast.success("Password Updated");
       router.replace("/login");
     } catch (error) {
+      // A wrong or expired code is a problem with the code, not the password: send the driver back to enter it
+      // again (or resend it) instead of leaving them on a password form that can't succeed.
+      if (isResetCodeError(error)) {
+        passwordReset.setOtp("");
+        toast.error("That code didn't work", "It's wrong or has expired. Enter it again or resend a new one.");
+        router.replace("/verify-code");
+        return;
+      }
       toast.error("Failed to reset password", getApiErrorMessage(error) || "Please try again");
     }
   };
