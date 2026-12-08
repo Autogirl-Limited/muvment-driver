@@ -20,6 +20,7 @@ import { usePilotReportGate } from "@/providers/PilotReportGateProvider";
 import { useDriverTripStatistics, useDriverTrips } from "@/lib/api/hooks/useTrips";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
 import { InvoiceContinueCard } from "@/components/checklist/InvoiceContinueCard";
+import { HandoverHomeCards } from "@/components/handover/HandoverHomeCards";
 import { MaintenanceHomeCard } from "@/components/maintenance/MaintenanceHomeCard";
 import { ReportContinueCard } from "@/components/checklist/ReportContinueCard";
 import { readChecklistVehicleSelection, type ChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
@@ -211,6 +212,8 @@ export default function HomePage() {
           tone="warm"
         />
       </div>
+
+      <HandoverHomeCards />
 
       {!outstanding && pilotReports.isLoading === false && todayChecklistQuery.isError && (
         <div className="mb-5 px-5">

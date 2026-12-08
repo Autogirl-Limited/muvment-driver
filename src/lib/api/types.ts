@@ -432,6 +432,9 @@ export interface SubmitExteriorChecklistPayload {
   completedAt?: string;
   uploadPhotos: ExteriorChecklistUploadedPhoto[];
   vehicleId?: string;
+  /** Set together for a vehicle handover report. */
+  handoverId?: string;
+  reportType?: "HANDOVER";
 }
 
 export interface ChecklistInvoiceVehicle {

@@ -254,6 +254,8 @@ const invalidateChecklistQueries = (
   void queryClient.invalidateQueries({
     queryKey: ["submitted-checklist-photos", trackerId],
   });
+  // A handover report changes what the handover allows next.
+  void queryClient.invalidateQueries({ queryKey: ["driver-handover"] });
 };
 
 const withChecklistTimestamps = <

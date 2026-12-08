@@ -7,6 +7,8 @@ import { AlertTriangle } from "lucide-react";
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
 import { VehicleCard } from "@/components/checklist/VehicleCard";
 import { useAssignedVehicle, usePreRideChecklistSummary } from "@/lib/api/hooks/usePreRideChecklist";
+import { useHandover } from "@/lib/api/hooks/useHandovers";
+import { useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
 import type { ChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
 import {
@@ -22,6 +24,10 @@ export default function ChecklistStep1Page() {
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() || undefined;
   const currentUserQuery = useCurrentUser();
+  const handoverId = useChecklistHandoverId();
+  const handoverQuery = useHandover(handoverId);
+  // A handover report is for the car being taken over, not the driver's usual one.
+  const handoverVehicle = handoverQuery.data?.incomingVehicle ?? handoverQuery.data?.outgoingVehicle;
   const [vehicleSelection, setVehicleSelection] = useState<ChecklistVehicleSelection>();
   const checklistSummaryQuery = usePreRideChecklistSummary(activeTrackerId, { enabled: Boolean(activeTrackerId) });
   const checklistSummary = checklistSummaryQuery.data?.data;
@@ -30,17 +36,21 @@ export default function ChecklistStep1Page() {
   const assignedVehicleQuery = useAssignedVehicle();
   const assignedVehicle = assignedVehicleQuery.data ?? undefined;
   const summaryVehicle = checklistSummary?.vehicleInfo;
-  const vehicleName = summaryVehicle?.vehicleName?.trim() || selectedVehicle?.name || assignedVehicle?.name;
-  const vehicleIdentifier =
-    summaryVehicle?.vehicleIdentifier?.trim() || selectedVehicle?.identifier || assignedVehicle?.identifier;
-  const vehicleImage =
+  const vehicleName = handoverId
+    ? handoverVehicle?.name?.trim()
+    : summaryVehicle?.vehicleName?.trim() || selectedVehicle?.name || assignedVehicle?.name;
+  const vehicleIdentifier = handoverId
+    ? handoverVehicle?.plate?.trim()
+    : summaryVehicle?.vehicleIdentifier?.trim() || selectedVehicle?.identifier || assignedVehicle?.identifier;
+  const vehicleImage = handoverId ? undefined :
     (activeTrackerId ? summaryVehicle?.vehicleImageUrl?.trim() : undefined) ||
     selectedVehicle?.imageUrl ||
     assignedVehicle?.imageUrl ||
     undefined;
   const hasVehicle = Boolean(vehicleName || vehicleIdentifier);
-  const isLoadingVehicle = !hasVehicle && assignedVehicleQuery.isLoading;
-  const hasVehicleError = !hasVehicle && assignedVehicleQuery.isError;
+  const vehicleQuery = handoverId ? handoverQuery : assignedVehicleQuery;
+  const isLoadingVehicle = !hasVehicle && vehicleQuery.isLoading;
+  const hasVehicleError = !hasVehicle && vehicleQuery.isError;
   const isVehicleMissing = !hasVehicle && !isLoadingVehicle && !hasVehicleError;
   const hasChecklistSummary = Boolean(checklistSummary);
   const isCheckingProgress = Boolean(activeTrackerId) && !hasChecklistSummary && checklistSummaryQuery.isFetching;
@@ -62,7 +72,7 @@ export default function ChecklistStep1Page() {
           );
           return;
         }
-        router.replace(getPreRideStarterStepRoute(PRE_RIDE_STEP_LOCK_ENABLED ? Math.min(step, 2) : step));
+        router.replace(getPreRideStarterStepRoute(PRE_RIDE_STEP_LOCK_ENABLED ? Math.min(step, 2) : step, handoverId));
       }}
       footer={{
         children: isCheckingProgress
@@ -82,7 +92,7 @@ export default function ChecklistStep1Page() {
           (Boolean(activeTrackerId) && !hasChecklistSummary && !checklistSummaryQuery.isError),
         onClick: () => {
           if (hasVehicleError) {
-            void assignedVehicleQuery.refetch();
+            void vehicleQuery.refetch();
             return;
           }
           if (!hasVehicle) return;
@@ -95,11 +105,11 @@ export default function ChecklistStep1Page() {
             router.push(getChecklistStepRoute("preRide", activeTrackerId, 2));
             return;
           }
-          router.push(getPreRideStarterStepRoute(2));
+          router.push(getPreRideStarterStepRoute(2, handoverId));
         },
       }}
     >
-      <ChecklistSectionTitle>Assigned Vehicle</ChecklistSectionTitle>
+      <ChecklistSectionTitle>{handoverId ? "Handover Vehicle" : "Assigned Vehicle"}</ChecklistSectionTitle>
       {hasVehicle ? (
         <VehicleCard
           model={vehicleName ?? vehicleIdentifier ?? ""}
