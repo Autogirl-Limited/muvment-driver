@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { handleHandoverMock } from "./handoverMock";
 import { handleDriverPaymentsMock, registerMockRide, setMockRideStatus, withRide } from "./driverPaymentsMock";
 
 /**
@@ -200,6 +201,11 @@ const tripDetails = (id: string) => {
 
 const handle = async (request: NextRequest, path: string) => {
   const method = request.method;
+
+  const handoverResponse = await handleHandoverMock(request, path);
+  if (handoverResponse) {
+    return handoverResponse;
+  }
 
   if (path === "auth/login" && method === "POST") {
     return ok({

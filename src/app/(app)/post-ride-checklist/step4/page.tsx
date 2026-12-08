@@ -14,6 +14,8 @@ import { getApiErrorMessage, isChecklistStepConflictError } from "@/lib/api/erro
 import { usePostRideChecklistAggregate, useSubmitChecklist, useTodayChecklist } from "@/lib/api/hooks/usePreRideChecklist";
 import { getChecklistStepRoute, getGuardedChecklistStepRoute } from "@/lib/utils/checklistNavigation";
 import { POST_RIDE_STEP_LOCK_ENABLED } from "@/lib/utils/checklistNavigation";
+import { handoverRoute } from "@/lib/handover/handover";
+import { useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { useToast } from "@/providers/ToastProvider";
 
 const formatValue = (value: number | undefined, suffix = "") => (value === undefined ? "Unavailable" : `${value}${suffix}`);
@@ -23,6 +25,7 @@ export default function PostRideStep4Page() {
   const toast = useToast();
   const activeTrackerId = useSearchParams().get("trackerId")?.trim() ?? "";
   const [isConfirmVisible, setConfirmVisible] = useState(false);
+  const handoverId = useChecklistHandoverId();
   const aggregateQuery = usePostRideChecklistAggregate(activeTrackerId);
   const submitChecklist = useSubmitChecklist();
   const todayChecklistQuery = useTodayChecklist();
@@ -63,6 +66,11 @@ export default function PostRideStep4Page() {
   };
 
   const showSuccess = () => {
+    if (handoverId) {
+      toast.success("Handover report sent", "Now finish the handover.");
+      router.replace(handoverRoute(handoverId));
+      return;
+    }
     toast.success("Post Ride Pilot Report submitted", "Your end-of-day report has been confirmed.");
     router.replace("/home");
   };
@@ -81,7 +89,7 @@ export default function PostRideStep4Page() {
 
       showSuccess();
     } catch (error) {
-      if (isChecklistStepConflictError(error)) {
+      if (isChecklistStepConflictError(error) && !handoverId) {
         try {
           const todayResult = await todayChecklistQuery.refetch();
           const state = todayResult.data?.data.state ?? todayResult.data?.data.status;
@@ -134,7 +142,7 @@ export default function PostRideStep4Page() {
       >
         {stepGate.notice}
         <p className="text-footnote mb-5 text-text-3">
-          Confirm the end-of-day inspection after reviewing the captured photo totals and vehicle readings.
+          Confirm the {handoverId ? "handover" : "end-of-day"} inspection after reviewing the captured photo totals and vehicle readings.
         </p>
 
         <div className="card mb-3 divide-y divide-separator p-0">
@@ -197,7 +205,11 @@ export default function PostRideStep4Page() {
         onClose={() => setConfirmVisible(false)}
         onConfirm={() => void handleSubmit()}
         title="Submit Report"
-        message="Confirm this Post Ride Pilot Report and end your checklist for today?"
+        message={
+          handoverId
+            ? "Send this Post Ride Pilot Report for the handover?"
+            : "Confirm this Post Ride Pilot Report and end your checklist for today?"
+        }
         confirmText="Submit"
       />
     </>
