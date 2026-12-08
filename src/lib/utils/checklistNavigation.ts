@@ -49,10 +49,12 @@ export const getChecklistStepRoute = (
 
 export const getPreRideStarterStepRoute = (
   step: number,
+  handoverId?: string,
 ) => {
   const safeStep = clampStep(step, PRE_RIDE_STEP_COUNT);
+  const query = handoverId ? `?handoverId=${encodeURIComponent(handoverId)}` : "";
 
-  return `/checklist/step${safeStep}`;
+  return `/checklist/step${safeStep}${query}`;
 };
 
 export const getPreRideUnlockedStep = (

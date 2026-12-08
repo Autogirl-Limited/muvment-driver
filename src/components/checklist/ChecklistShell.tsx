@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { BackButton } from "@/components/ui/BackButton";
 import { NavBar, Screen } from "@/components/ui/Screen";
+import { handoverRoute } from "@/lib/handover/handover";
+import { useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { Banner, ChecklistFooter } from "./ChecklistFooter";
 import { StepIndicator } from "./StepIndicator";
 import type { ButtonProps } from "@/components/ui/Button";
@@ -37,9 +39,12 @@ export const ChecklistShell = ({
   footer,
   backHref = "/home",
   stepLabels,
-}: ChecklistShellProps) => (
+}: ChecklistShellProps) => {
+  const handoverId = useChecklistHandoverId();
+
+  return (
   <Screen>
-    <NavBar left={<BackButton href={backHref} />} />
+    <NavBar left={<BackButton href={handoverId ? handoverRoute(handoverId) : backHref} />} />
     <div className="px-5">
       <StepIndicator
         currentStep={currentStep}
@@ -57,7 +62,8 @@ export const ChecklistShell = ({
     <div className="anim-fade-in flex-1 px-5 pb-6">{children}</div>
     <ChecklistFooter {...footer} />
   </Screen>
-);
+  );
+};
 
 export const ChecklistSectionTitle = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <p className={`text-eyebrow mb-3 text-text ${className}`}>{children}</p>

@@ -19,6 +19,7 @@ import {
   useSubmittedChecklistPhotos,
   useTodayChecklist,
 } from "@/lib/api/hooks/usePreRideChecklist";
+import { useHandover } from "@/lib/api/hooks/useHandovers";
 import { useCurrentUser } from "@/lib/api/hooks/useUsers";
 import type { ExteriorSide, ExteriorUploadImage } from "@/lib/api/types";
 import {
@@ -30,6 +31,7 @@ import { PRE_RIDE_STEP_LOCK_ENABLED } from "@/lib/utils/checklistNavigation";
 import { isChecklistPhotoUploaded, pickSubmittedImages, toChecklistUploadedPhoto } from "@/lib/utils/checklistPhotos";
 import type { ChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
 import { readChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
+import { handoverExteriorFields, rememberHandoverTracker, useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { getNewPreRideScope } from "@/lib/utils/pendingInvoiceReport";
 import { usePersistentIdempotencyKey } from "@/lib/utils/persistentIdempotencyKey";
 import { useToast } from "@/providers/ToastProvider";
@@ -59,11 +61,17 @@ export default function ChecklistStep2Page() {
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
   const currentUserQuery = useCurrentUser();
   const currentUserId = currentUserQuery.data?.data.userId?.trim() ?? "";
+  const handoverId = useChecklistHandoverId();
+  const handoverQuery = useHandover(handoverId);
+  const handoverVehicleId = (handoverQuery.data?.incomingVehicle ?? handoverQuery.data?.outgoingVehicle)?.id;
   // undefined until read, null when the driver picked no invoice vehicle.
   const [vehicleSelection, setVehicleSelection] = useState<ChecklistVehicleSelection | null>();
   // Empty until the saved pick is read, so photos are never filed under the wrong report.
-  const newChecklistScope =
-    currentUserId && vehicleSelection !== undefined ? getNewPreRideScope(currentUserId, vehicleSelection) : "";
+  const newChecklistScope = handoverId
+    ? `handover-${handoverId}`
+    : currentUserId && vehicleSelection !== undefined
+      ? getNewPreRideScope(currentUserId, vehicleSelection)
+      : "";
   const idempotencyKey = usePersistentIdempotencyKey(
     activeTrackerId
       ? `pre-ride-exterior-${activeTrackerId}`
@@ -77,7 +85,7 @@ export default function ChecklistStep2Page() {
   const assignedVehicleQuery = useAssignedVehicle();
   const checklistSummary = checklistSummaryQuery.data?.data;
   const todayChecklistState = todayChecklistQuery.data?.data.state ?? todayChecklistQuery.data?.data.status;
-  const canAccessChecklist = Boolean(activeTrackerId || todayChecklistState === "NOT_STARTED");
+  const canAccessChecklist = Boolean(activeTrackerId || handoverId || todayChecklistState === "NOT_STARTED");
   const hasSavedExteriorChecklist = Boolean(checklistSummary?.exteriorPhotos?.valid);
   const [current, setCurrent] = useState(0);
   const draftScope = activeTrackerId || newChecklistScope;
@@ -117,12 +125,12 @@ export default function ChecklistStep2Page() {
 
   // A new report needs a vehicle: send the driver back to step 1, which explains why.
   useEffect(() => {
-    if (activeTrackerId || !currentUserId) return;
+    if (activeTrackerId || handoverId || !currentUserId) return;
     if (assignedVehicleQuery.isLoading || assignedVehicleQuery.isError) return;
     if (!assignedVehicleQuery.data && !readChecklistVehicleSelection(currentUserId)) {
       router.replace(getPreRideStarterStepRoute(1));
     }
-  }, [activeTrackerId, assignedVehicleQuery.data, assignedVehicleQuery.isError, assignedVehicleQuery.isLoading, currentUserId, router]);
+  }, [activeTrackerId, assignedVehicleQuery.data, assignedVehicleQuery.isError, assignedVehicleQuery.isLoading, currentUserId, handoverId, router]);
 
   const stepGate = useStepGate({
     summary: checklistSummary,
@@ -158,6 +166,14 @@ export default function ChecklistStep2Page() {
     !isSubmitting;
 
   const recoverFromConflict = async () => {
+    if (handoverId) {
+      const found = (await handoverQuery.refetch()).data?.incomingChecklist?.trackerId;
+      if (!found || activeTrackerId) return false;
+      rememberHandoverTracker(found, handoverId);
+      router.replace(getChecklistStepRoute("preRide", found, 2));
+      return true;
+    }
+
     const result = await todayChecklistQuery.refetch();
     const recovered = result.data?.data;
     const recoveredTrackerId = activeTrackerId || recovered?.checklistTrackerId?.trim();
@@ -228,7 +244,8 @@ export default function ChecklistStep2Page() {
           ...(activeTrackerId ? { checklistTrackerId: activeTrackerId } : {}),
           checklistType: "PRE_TRIP",
           uploadPhotos,
-          ...(!activeTrackerId && vehicleSelection?.vehicle.id
+          ...handoverExteriorFields(handoverId),
+          ...(!activeTrackerId && !handoverId && vehicleSelection?.vehicle.id
             ? { vehicleId: vehicleSelection.vehicle.id }
             : {}),
         },
@@ -240,6 +257,7 @@ export default function ChecklistStep2Page() {
         throw new Error("Checklist tracker was not returned after exterior upload.");
       }
 
+      if (handoverId) rememberHandoverTracker(resolvedTrackerId, handoverId);
       clearPhotoDraft(draftScope ? `exterior:${draftScope}` : undefined);
       clearPhotoDraft(draftScope ? `exterior-damage:${draftScope}` : undefined);
       router.push(getChecklistStepRoute("preRide", resolvedTrackerId, 3));
@@ -250,11 +268,14 @@ export default function ChecklistStep2Page() {
         } catch {
           // fall through
         }
-        toast.error(
-          "Exterior photos failed",
-          "You may have an incomplete checklist already in progress. Check Settings > Checklist History to resume it.",
-        );
-        return;
+        // A handover refusal explains itself: show the server's message below.
+        if (!handoverId) {
+          toast.error(
+            "Exterior photos failed",
+            "You may have an incomplete checklist already in progress. Check Settings > Checklist History to resume it.",
+          );
+          return;
+        }
       }
       toast.error("Exterior photos failed", getApiErrorMessage(error) ?? "Please try again.");
     }
@@ -273,7 +294,7 @@ export default function ChecklistStep2Page() {
           );
           return;
         }
-        router.replace(getPreRideStarterStepRoute(PRE_RIDE_STEP_LOCK_ENABLED ? Math.min(step, 2) : step));
+        router.replace(getPreRideStarterStepRoute(PRE_RIDE_STEP_LOCK_ENABLED ? Math.min(step, 2) : step, handoverId));
       }}
       footer={{
         children: isDamageStep
@@ -360,7 +381,7 @@ export default function ChecklistStep2Page() {
                         side={REQUIRED_IMAGE_TYPES[key] as ExteriorSide}
                         checklistType="PRE_TRIP"
                         trackerId={activeTrackerId || undefined}
-                        vehicleId={vehicleSelection?.vehicle.id ?? assignedVehicleQuery.data?.id}
+                        vehicleId={handoverId ? handoverVehicleId : (vehicleSelection?.vehicle.id ?? assignedVehicleQuery.data?.id)}
                         stepLabel={`${REQUIRED_LABELS[key].title} photo`}
                         onRetake={() => void required.capture({ key, label: `exterior-${REQUIRED_IMAGE_TYPES[key]}` })}
                         onAskSupport={setAskIssue}
