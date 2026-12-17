@@ -5,13 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
 import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
+import { CarCheckCard } from "@/components/checklist/CarCheckCard";
+import { CarStrip } from "@/components/checklist/CarStrip";
 import { PhotoInsightNote, SidePhotoCheck } from "@/components/checklist/AiPhotoNotes";
 import { PhotoStepper, toShotTileState, type PhotoStep } from "@/components/checklist/PhotoStepper";
 import { PhotoUploadCard } from "@/components/checklist/PhotoUploadCard";
 import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { NavBar, Screen } from "@/components/ui/Screen";
+import { carLabel, hasOtherCarPhoto, plateCarOf, useReportCar } from "@/hooks/useReportCar";
 import { useStepGate } from "@/hooks/useStepGate";
+import { usePhotoChecks } from "@/lib/api/hooks/useChecklistAi";
 import { clearPhotoDraft, usePhotoList, usePhotoSlots } from "@/hooks/usePhotoSlot";
 import { getApiErrorMessage, isChecklistStepConflictError } from "@/lib/api/errors";
 import {
@@ -21,11 +25,13 @@ import {
   useSubmittedChecklistPhotos,
   useTodayChecklist,
 } from "@/lib/api/hooks/usePreRideChecklist";
+import { useHandover } from "@/lib/api/hooks/useHandovers";
 import type { ExteriorSide, ExteriorUploadImage } from "@/lib/api/types";
 import { POST_RIDE_DAMAGE_CONFIG, POST_RIDE_EXTERIOR_PHOTOS } from "@/lib/data/tripTimeline";
 import { getChecklistStepRoute, getGuardedChecklistStepRoute } from "@/lib/utils/checklistNavigation";
 import { POST_RIDE_STEP_LOCK_ENABLED } from "@/lib/utils/checklistNavigation";
 import { isChecklistPhotoUploaded, pickSubmittedImages, toChecklistUploadedPhoto } from "@/lib/utils/checklistPhotos";
+import { handoverExteriorFields, rememberHandoverTracker, useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { usePersistentIdempotencyKey } from "@/lib/utils/persistentIdempotencyKey";
 import { useToast } from "@/providers/ToastProvider";
 
@@ -50,10 +56,36 @@ export default function PostRideStep2Page() {
   const todayChecklistQuery = useTodayChecklist();
   const aggregate = aggregateQuery.data?.data;
   const hasSavedExteriorChecklist = aggregate?.postTripSummary?.exteriorPhotos?.valid === true;
-  const idempotencyKey = usePersistentIdempotencyKey(`post-trip-exterior-${activeTrackerId}`);
+  const handoverId = useChecklistHandoverId();
+  const handoverQuery = useHandover(handoverId);
+  const draftScope = activeTrackerId || (handoverId ? `handover-${handoverId}` : "");
+  const idempotencyKey = usePersistentIdempotencyKey(`post-trip-exterior-${draftScope}`);
   const [current, setCurrent] = useState(0);
-  const required = usePhotoSlots(REQUIRED_KEYS, activeTrackerId ? `post-exterior:${activeTrackerId}` : undefined);
-  const damage = usePhotoList(POST_RIDE_DAMAGE_CONFIG.maxPhotos, activeTrackerId ? `post-exterior-damage:${activeTrackerId}` : undefined);
+  const required = usePhotoSlots(REQUIRED_KEYS, draftScope ? `post-exterior:${draftScope}` : undefined);
+  const damage = usePhotoList(POST_RIDE_DAMAGE_CONFIG.maxPhotos, draftScope ? `post-exterior-damage:${draftScope}` : undefined);
+
+  // A Post-Ride report is about its Pre-Ride's car (or the handover's), so it can only be confirmed here.
+  const preRideVehicle = aggregate?.preTripSummary?.vehicleInfo;
+  const handoverVehicle = handoverQuery.data?.outgoingVehicle ?? undefined;
+  const reportCar = useReportCar({
+    checklistType: "POST_TRIP",
+    fixedCar: preRideVehicle
+      ? { id: preRideVehicle.vehicleId, identifier: preRideVehicle.vehicleIdentifier, name: preRideVehicle.vehicleName }
+      : handoverVehicle && {
+          id: handoverVehicle.id,
+          identifier: handoverVehicle.plate ?? undefined,
+          name: handoverVehicle.name ?? undefined,
+        },
+    hasSavedExterior: hasSavedExteriorChecklist,
+    savedConfirmed: aggregate?.postTripSummary?.vehicleConfirmed,
+    trackerId: activeTrackerId || undefined,
+  });
+  const { car } = reportCar;
+  const photoChecks = usePhotoChecks(
+    required.list.flatMap((photo) => (isChecklistPhotoUploaded(photo) && photo.fileUrl ? [photo.fileUrl] : [])),
+  );
+  const plateCar = plateCarOf(photoChecks, car?.id);
+  const needsCarCheck = Boolean(car) && !reportCar.confirmed && hasOtherCarPhoto(photoChecks, car?.id);
 
   // Saved on another phone (or this one lost its copy): show what was submitted.
   const submittedQuery = useSubmittedChecklistPhotos(activeTrackerId || undefined, { enabled: hasSavedExteriorChecklist });
@@ -102,15 +134,24 @@ export default function PostRideStep2Page() {
 
   const isNextEnabled =
     (hasSavedExteriorChecklist || required.list.every(isChecklistPhotoUploaded)) &&
-    Boolean(activeTrackerId) &&
-    Boolean(aggregate) &&
+    Boolean(activeTrackerId ? aggregate : handoverId) &&
     !required.hasPendingUpload &&
     !damage.hasPendingUpload &&
     !required.hasFailedUpload &&
     !damage.hasFailedUpload &&
+    !needsCarCheck &&
+    !reportCar.isSaving &&
     !submitExteriorChecklist.isPending;
 
   const recoverConflict = async () => {
+    if (handoverId) {
+      const found = (await handoverQuery.refetch()).data?.outgoingChecklist?.trackerId;
+      if (!found || activeTrackerId) return false;
+      rememberHandoverTracker(found, handoverId);
+      router.replace(getChecklistStepRoute("postRide", found, 2));
+      return true;
+    }
+
     const result = await todayChecklistQuery.refetch();
     const today = result.data?.data;
 
@@ -123,7 +164,7 @@ export default function PostRideStep2Page() {
   };
 
   const handleNext = async () => {
-    if (!activeTrackerId || !isNextEnabled) return;
+    if (!draftScope || !isNextEnabled) return;
 
     if (hasSavedExteriorChecklist) {
       router.push(getChecklistStepRoute("postRide", activeTrackerId, 3));
@@ -131,11 +172,14 @@ export default function PostRideStep2Page() {
     }
 
     try {
-      await submitExteriorChecklist.mutateAsync({
+      const response = await submitExteriorChecklist.mutateAsync({
         idempotencyKey,
+        idempotencyScopeId: draftScope,
         payload: {
-          checklistTrackerId: activeTrackerId,
+          ...(activeTrackerId ? { checklistTrackerId: activeTrackerId } : {}),
+          ...handoverExteriorFields(handoverId),
           checklistType: "POST_TRIP",
+          ...(reportCar.confirmed ? { vehicleConfirmed: true } : {}),
           uploadPhotos: [
             ...REQUIRED_KEYS.map((key) => ({
               ...toChecklistUploadedPhoto(required.photos[key]),
@@ -147,11 +191,18 @@ export default function PostRideStep2Page() {
             })),
           ],
         },
-        trackerId: activeTrackerId,
+        trackerId: activeTrackerId || undefined,
       });
-      clearPhotoDraft(`post-exterior:${activeTrackerId}`);
-      clearPhotoDraft(`post-exterior-damage:${activeTrackerId}`);
-      router.push(getChecklistStepRoute("postRide", activeTrackerId, 3));
+      const resolvedTrackerId = activeTrackerId || response.data.checklistTrackerId?.trim();
+
+      if (!resolvedTrackerId) {
+        throw new Error("Checklist tracker was not returned after exterior upload.");
+      }
+
+      if (handoverId) rememberHandoverTracker(resolvedTrackerId, handoverId);
+      clearPhotoDraft(`post-exterior:${draftScope}`);
+      clearPhotoDraft(`post-exterior-damage:${draftScope}`);
+      router.push(getChecklistStepRoute("postRide", resolvedTrackerId, 3));
     } catch (error) {
       if (isChecklistStepConflictError(error)) {
         try {
@@ -164,7 +215,7 @@ export default function PostRideStep2Page() {
     }
   };
 
-  if (!activeTrackerId) {
+  if (!draftScope) {
     return (
       <Screen>
         <NavBar left={<BackButton href="/home" />} />
@@ -177,14 +228,17 @@ export default function PostRideStep2Page() {
     <ChecklistShell
       currentStep={2}
       allowForward={!POST_RIDE_STEP_LOCK_ENABLED}
-      stepLabels={["Vehicle", "Exterior", "Interior", "Submit"]}
+      stepLabels={["Car", "Exterior", "Interior", "Submit"]}
       title="Exterior Photos"
       banner="Capture every side clearly before continuing to the interior inspection."
-      onStepPress={(step) =>
-        router.replace(getGuardedChecklistStepRoute({ aggregate, flow: "postRide", requestedStep: step, trackerId: activeTrackerId }))
-      }
+      onStepPress={(step) => {
+        if (!activeTrackerId) return;
+        router.replace(getGuardedChecklistStepRoute({ aggregate, flow: "postRide", requestedStep: step, trackerId: activeTrackerId }));
+      }}
       footer={{
-        children: isDamageStep
+        children: needsCarCheck
+          ? "First, answer the question above"
+          : isDamageStep
           ? aggregateQuery.isError
             ? "Retry progress check"
             : submitExteriorChecklist.isPending
@@ -194,7 +248,7 @@ export default function PostRideStep2Page() {
             ? "Uploading..."
             : "Next Photo",
         loading: isDamageStep ? submitExteriorChecklist.isPending : photoSteps[current].state === "uploading",
-        disabled: stepGate.blocked || (isDamageStep ? !isNextEnabled && !aggregateQuery.isError : !["uploaded", "saved"].includes(photoSteps[current].state)),
+        disabled: stepGate.blocked || needsCarCheck || (isDamageStep ? !isNextEnabled && !aggregateQuery.isError : !["uploaded", "saved"].includes(photoSteps[current].state)),
         onClick: () => {
           if (!isDamageStep) {
             setCurrent((value) => Math.min(value + 1, photoSteps.length - 1));
@@ -209,7 +263,29 @@ export default function PostRideStep2Page() {
       }}
     >
       {stepGate.notice}
+      {car && !needsCarCheck && <CarStrip car={car} />}
       <PhotoStepper steps={photoSteps} current={current} onSelect={setCurrent} />
+
+      {needsCarCheck && car && (
+        <CarCheckCard
+          car={car}
+          message={
+            plateCar
+              ? `The number plate in your photo is ${plateCar.identifier}. Your morning report was for ${car.identifier}.`
+              : "Your photos look like another car."
+          }
+          onAskSupport={() =>
+            setAskIssue({
+              appMessage: `The photos don't look like ${carLabel(car)}.`,
+              checklistType: "POST_TRIP",
+              imageUrl: photoChecks.find((check) => check.outcome === "DIFFERENT_CAR")?.imageUrl,
+              stepLabel: "Car check",
+            })
+          }
+          onConfirm={() => void reportCar.confirm()}
+          saving={reportCar.isSaving}
+        />
+      )}
 
       <div key={photoSteps[current].key} className="anim-fade-in mt-5">
         {isDamageStep ? (

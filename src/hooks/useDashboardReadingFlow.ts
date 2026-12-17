@@ -4,18 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useDashboardReading, useStartDashboardReading } from "@/lib/api/hooks/useChecklistAi";
 import type { ChecklistType, DashboardReading, VehicleMetadata } from "@/lib/api/types";
+import { parseNumericInput } from "@/lib/utils/numericInput";
+import { fromKm, toKm, unitOfReading, type OdometerUnit } from "@/lib/utils/odometer";
 
 /** After this long the driver is offered manual entry while the server is still reading. */
 const READING_SLOW_AFTER_MS = 20_000;
 
 const toText = (value: number | null | undefined) => (typeof value === "number" ? String(value) : "");
+const toOdometerText = (km: number | null | undefined, unit: OdometerUnit) =>
+  typeof km === "number" ? String(fromKm(km, unit)) : "";
 
 /**
  * The dashboard reading, the way the mobile app does it: the server reads the
  * odometer and fuel from the dashboard photo in the background as soon as the
  * photo is uploaded, and the readings fields fill in when it is done. Nothing
  * waits on the submit request. The driver can type their own values at any
- * time; once they have, the reading never overwrites them.
+ * time; once they have, the reading never overwrites them. The odometer is
+ * shown in the unit on the car's own dashboard (km or miles); `odometerKm` is
+ * the same value in km, which is what gets saved.
  */
 export const useDashboardReadingFlow = ({
   checklistType,
@@ -35,6 +41,7 @@ export const useDashboardReadingFlow = ({
   trackerId?: string;
 }) => {
   const [odometer, setOdometerText] = useState("");
+  const [odometerUnit, setOdometerUnitState] = useState<OdometerUnit>("km");
   const [fuelLevel, setFuelLevelText] = useState("");
   const [appliedReadingId, setAppliedReadingId] = useState<string>();
   // Which photo the driver typed readings for: a retake starts fresh.
@@ -57,6 +64,14 @@ export const useDashboardReadingFlow = ({
     },
     [manualKey],
   );
+  /** The number stays as typed: the driver is saying which unit it is in. */
+  const setOdometerUnit = useCallback(
+    (unit: OdometerUnit) => {
+      setTypedFor(manualKey);
+      setOdometerUnitState(unit);
+    },
+    [manualKey],
+  );
   const setFuelLevel = useCallback(
     (value: string) => {
       setTypedFor(manualKey);
@@ -69,13 +84,17 @@ export const useDashboardReadingFlow = ({
 
   // A resumed report: show what was saved, and keep it over any newer reading.
   const savedFilledRef = useRef(false);
+  const isReadingSettled = readingQuery.isFetched || readingQuery.isError;
   useEffect(() => {
-    if (savedFilledRef.current || dashboardUrl || !hasSavedSubmission || !savedMetadata) return;
+    if (savedFilledRef.current || dashboardUrl || !hasSavedSubmission || !savedMetadata || !isReadingSettled) return;
     savedFilledRef.current = true;
-    setOdometerText(toText(savedMetadata.odometerKM));
+    // Saved in km: show it in the dashboard's own unit when the server saw miles.
+    const unit = unitOfReading(reading);
+    setOdometerUnitState(unit);
+    setOdometerText(toOdometerText(savedMetadata.odometerKM, unit));
     setFuelLevelText(toText(savedMetadata.fuelLevelInPercentage));
     setTypedFor("saved");
-  }, [dashboardUrl, hasSavedSubmission, savedMetadata]);
+  }, [dashboardUrl, hasSavedSubmission, isReadingSettled, reading, savedMetadata]);
 
   // When the reading of the photo on screen finishes, its values fill the fields
   // (a retake brings new values), unless the driver typed their own meanwhile.
@@ -86,7 +105,9 @@ export const useDashboardReadingFlow = ({
     if (typedByDriver) return;
 
     if (reading.status === "COMPLETED") {
-      setOdometerText(toText(reading.odometerKm));
+      const unit = unitOfReading(reading);
+      setOdometerUnitState(unit);
+      setOdometerText(toOdometerText(reading.odometerKm, unit));
       setFuelLevelText(toText(reading.fuelPercent));
     } else {
       setOdometerText("");
@@ -140,5 +161,21 @@ export const useDashboardReadingFlow = ({
     return () => window.clearTimeout(timer);
   }, [isReadingPending]);
 
-  return { failed, fuelLevel, isReadingPending, odometer, reading, retry, setFuelLevel, setOdometer, slow, takeOver };
+  const odometerValue = parseNumericInput(odometer);
+
+  return {
+    failed,
+    fuelLevel,
+    isReadingPending,
+    odometer,
+    odometerKm: odometerValue === undefined ? undefined : toKm(odometerValue, odometerUnit),
+    odometerUnit,
+    reading,
+    retry,
+    setFuelLevel,
+    setOdometer,
+    setOdometerUnit,
+    slow,
+    takeOver,
+  };
 };

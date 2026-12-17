@@ -4,18 +4,23 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { CarCheckCard } from "@/components/checklist/CarCheckCard";
 import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
 import { DashboardReadingNote } from "@/components/checklist/AiPhotoNotes";
 import {
   DashboardAnalysisNotice,
   FeatureChips,
   isMetadataValid,
-  parseNumericInput,
   ReadingsFields,
 } from "@/components/checklist/InteriorStep";
 import { PhotoUploadCard } from "@/components/checklist/PhotoUploadCard";
 import { useDashboardReadingFlow } from "@/hooks/useDashboardReadingFlow";
+import { carLabel, hasOtherCarPhoto, plateCarOf, useReportCar } from "@/hooks/useReportCar";
+import { useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { useStepGate } from "@/hooks/useStepGate";
+import { useConditionReport } from "@/lib/api/hooks/useChecklistAi";
+import { parseNumericInput } from "@/lib/utils/numericInput";
+import { formatOdometer, isOdometerOffForCar } from "@/lib/utils/odometer";
 import { clearPhotoDraft, usePhotoSlots } from "@/hooks/usePhotoSlot";
 import { getApiErrorMessage, isChecklistStepConflictError } from "@/lib/api/errors";
 import {
@@ -27,7 +32,7 @@ import {
   useVehicleFeatures,
 } from "@/lib/api/hooks/usePreRideChecklist";
 import type { InteriorUploadImage } from "@/lib/api/types";
-import { getChecklistStepRoute, getGuardedChecklistStepRoute } from "@/lib/utils/checklistNavigation";
+import { getCarChangeRoute, getChecklistStepRoute, getGuardedChecklistStepRoute } from "@/lib/utils/checklistNavigation";
 import { PRE_RIDE_STEP_LOCK_ENABLED } from "@/lib/utils/checklistNavigation";
 import { isChecklistPhotoUploaded, pickSubmittedImages, toChecklistUploadedPhoto } from "@/lib/utils/checklistPhotos";
 import {
@@ -65,6 +70,7 @@ export default function ChecklistStep3Page() {
   const toast = useToast();
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
+  const handoverId = useChecklistHandoverId();
   const submitInteriorChecklist = useSubmitInteriorChecklist();
   const updateInteriorMetadata = useUpdateInteriorMetadata();
   const idempotencyKey = usePersistentIdempotencyKey(`pre-trip-interior-${activeTrackerId}`);
@@ -127,9 +133,41 @@ export default function ChecklistStep3Page() {
     savedMetadata,
     trackerId: activeTrackerId || undefined,
   });
-  const odometerKM = parseNumericInput(readings.odometer);
+  const odometerKM = readings.odometerKm;
   const fuelLevelInPercentage = parseNumericInput(readings.fuelLevel);
   const hasValidMetadata = isMetadataValid(odometerKM, fuelLevelInPercentage);
+  const summaryVehicle = checklistSummary?.vehicleInfo;
+  const savedCar = summaryVehicle && {
+    id: summaryVehicle.vehicleId,
+    identifier: summaryVehicle.vehicleIdentifier,
+    name: summaryVehicle.vehicleName,
+  };
+  const reportCar = useReportCar({
+    checklistType: "PRE_TRIP",
+    fixedCar: handoverId ? savedCar : undefined,
+    hasSavedExterior: Boolean(checklistSummary?.exteriorPhotos?.valid),
+    savedCar,
+    savedConfirmed: summaryVehicle?.confirmed,
+    trackerId: activeTrackerId || undefined,
+  });
+  const { car } = reportCar;
+  const conditionReport = useConditionReport(activeTrackerId || undefined, "PRE_TRIP").data;
+  // The mileage (or an exterior photo checked after step 2) belongs to another car, as far as we can tell.
+  const lastOdometerKm = readings.reading?.previousOdometerKm;
+  const isOdometerOff = !readings.isReadingPending && isOdometerOffForCar(readings.reading, odometerKM, car?.id);
+  const needsCarCheck =
+    Boolean(car) && !reportCar.confirmed && (isOdometerOff || hasOtherCarPhoto(conditionReport?.sides, car?.id));
+  const plateCar = plateCarOf(conditionReport?.sides, car?.id);
+  const otherCars = [
+    ...(plateCar ? [plateCar] : []),
+    ...reportCar.alternatives.filter((option) => option.id !== plateCar?.id),
+  ];
+  const carCheckMessage =
+    isOdometerOff && typeof lastOdometerKm === "number" && odometerKM !== undefined
+      ? `This car had ${formatOdometer(lastOdometerKm, readings.odometerUnit)} last time. Now you have ${formatOdometer(odometerKM, readings.odometerUnit)}. If the number is wrong, correct it above.`
+      : plateCar
+        ? `The number plate in your photo is ${plateCar.identifier}. You said your car is ${car?.identifier}.`
+        : "Your photos look like another car.";
   const isSubmitting = submitInteriorChecklist.isPending || updateInteriorMetadata.isPending;
   const isNextEnabled =
     Boolean(activeTrackerId) &&
@@ -137,6 +175,8 @@ export default function ChecklistStep3Page() {
     (hasSavedInteriorSubmission || hasDashboardUploaded) &&
     hasValidMetadata &&
     !readings.isReadingPending &&
+    !needsCarCheck &&
+    !reportCar.isSaving &&
     !slots.hasPendingUpload &&
     !requiredPhotos.some((photo) => photo.status === "failed") &&
     !isSubmitting;
@@ -261,10 +301,32 @@ export default function ChecklistStep3Page() {
       <ChecklistSectionTitle className="mt-2">Vehicle Readings</ChecklistSectionTitle>
       <ReadingsFields
         odometer={readings.odometer}
+        odometerKm={readings.odometerKm}
+        odometerUnit={readings.odometerUnit}
         fuelLevel={readings.fuelLevel}
         onOdometerChange={readings.setOdometer}
+        onOdometerUnitChange={readings.setOdometerUnit}
         onFuelLevelChange={readings.setFuelLevel}
       />
+      {needsCarCheck && car && (
+        <CarCheckCard
+          alternatives={handoverId ? [] : otherCars}
+          car={car}
+          message={carCheckMessage}
+          onAskSupport={() =>
+            setAskIssue({
+              appMessage: `${carLabel(car)}: ${carCheckMessage}`,
+              checklistType: "PRE_TRIP",
+              imageUrl: readings.reading?.imageUrl,
+              stepLabel: "Car check",
+            })
+          }
+          onConfirm={() => void reportCar.confirm()}
+          onOtherCar={handoverId ? undefined : () => router.push(getCarChangeRoute(activeTrackerId, true))}
+          onSelect={(choice) => void reportCar.select(choice)}
+          saving={reportCar.isSaving}
+        />
+      )}
       {(hasDashboardUploaded || hasSavedInteriorSubmission) && (
         <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="PRE_TRIP" onAskSupport={setAskIssue} />
       )}

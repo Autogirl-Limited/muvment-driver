@@ -7,12 +7,13 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { DRIVER_PAYMENTS_QUERY_KEY } from "@/lib/api/hooks/useDriverPayments";
+import { HANDOVER_LIST_QUERY_KEY, HANDOVER_QUERY_KEY } from "@/lib/api/hooks/useHandovers";
 import { CHECKLIST_AI_QUERY_KEY } from "@/lib/api/hooks/useChecklistAi";
 import {
-  ASSIGNED_VEHICLE_QUERY_KEY,
   CHECKLIST_TRACKERS_QUERY_KEY,
   POST_RIDE_CHECKLIST_AGGREGATE_QUERY_KEY,
   PRE_RIDE_CHECKLIST_SUMMARY_QUERY_KEY,
+  REPORT_VEHICLES_QUERY_KEY,
   SUBMITTED_CHECKLIST_PHOTOS_QUERY_KEY,
   TODAY_CHECKLIST_QUERY_KEY,
 } from "@/lib/api/hooks/usePreRideChecklist";
@@ -36,7 +37,14 @@ export const DRIVER_LIVE_TOPIC = "/topic/driver-live";
 /** The queries each kind of change refreshes. */
 const KEYS: Record<DriverLiveTopic, QueryKey[]> = {
   // Today's trips decide which pilot reports are owed, so Home's reports refresh with them.
-  TRIPS: [["driver-trips"], ["driver-trip-statistics"], TODAY_CHECKLIST_QUERY_KEY],
+  TRIPS: [
+    ["driver-trips"],
+    ["driver-trip-statistics"],
+    TODAY_CHECKLIST_QUERY_KEY,
+    REPORT_VEHICLES_QUERY_KEY,
+    HANDOVER_LIST_QUERY_KEY,
+    HANDOVER_QUERY_KEY,
+  ],
   PILOT_REPORTS: [
     TODAY_CHECKLIST_QUERY_KEY,
     CHECKLIST_TRACKERS_QUERY_KEY,
@@ -47,7 +55,7 @@ const KEYS: Record<DriverLiveTopic, QueryKey[]> = {
   ],
   PAYMENTS: [DRIVER_PAYMENTS_QUERY_KEY, ["driver-trip-statistics"]],
   SCHEDULE: [DRIVER_SCHEDULE_QUERY_KEY],
-  PROFILE: [CURRENT_USER_QUERY_KEY, ASSIGNED_VEHICLE_QUERY_KEY],
+  PROFILE: [CURRENT_USER_QUERY_KEY, REPORT_VEHICLES_QUERY_KEY],
 };
 
 const isTopic = (value: unknown): value is DriverLiveTopic =>

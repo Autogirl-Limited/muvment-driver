@@ -4,20 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Fuel, Gauge, PencilLine, RotateCcw } from "lucide-react";
 
 import { DashboardReadingNote } from "@/components/checklist/AiPhotoNotes";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Spinner } from "@/components/ui/Spinner";
 import type { ChecklistType, VehicleMetadata } from "@/lib/api/types";
-
-export const parseNumericInput = (value: string) => {
-  const normalizedValue = value.replace(/[,%\s]/g, "");
-
-  if (!normalizedValue) {
-    return undefined;
-  }
-
-  const parsedValue = Number(normalizedValue);
-
-  return Number.isFinite(parsedValue) ? parsedValue : undefined;
-};
+import { formatOdometer, type OdometerUnit } from "@/lib/utils/odometer";
 
 /** Keeps only digits and the first decimal point while the driver types. */
 export const sanitizeNumericInput = (value: string) => {
@@ -45,26 +35,60 @@ const formatMetadataValue = (value?: number) => (value === undefined ? "Unavaila
 
 interface ReadingsFieldsProps {
   odometer: string;
+  odometerKm?: number;
+  odometerUnit: OdometerUnit;
   fuelLevel: string;
   onOdometerChange: (value: string) => void;
+  onOdometerUnitChange: (unit: OdometerUnit) => void;
   onFuelLevelChange: (value: string) => void;
 }
 
-export const ReadingsFields = ({ odometer, fuelLevel, onOdometerChange, onFuelLevelChange }: ReadingsFieldsProps) => (
-  <div className="mb-6 grid grid-cols-2 gap-3">
-    <label className="block">
-      <span className="text-footnote mb-2 flex items-center gap-1.5 font-medium text-text">
+const UNIT_OPTIONS: Array<{ label: string; value: OdometerUnit }> = [
+  { label: "km", value: "km" },
+  { label: "Miles", value: "miles" },
+];
+
+const READING_INPUT_CLASS =
+  "hide-number-spin h-12 w-full min-w-0 rounded-xl border border-border-strong bg-surface px-4 text-[16px] text-text outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(6,115,255,0.15)]";
+
+export const ReadingsFields = ({
+  odometer,
+  odometerKm,
+  odometerUnit,
+  fuelLevel,
+  onOdometerChange,
+  onOdometerUnitChange,
+  onFuelLevelChange,
+}: ReadingsFieldsProps) => (
+  <div className="mb-6 flex flex-col gap-4">
+    <div>
+      <label htmlFor="odometer" className="text-footnote mb-2 flex items-center gap-1.5 font-medium text-text">
         <Gauge size={14} />
-        Odometer (km)
-      </span>
-      <input
-        value={odometer}
-        onChange={(event) => onOdometerChange(sanitizeNumericInput(event.target.value))}
-        placeholder="0"
-        inputMode="decimal"
-        className="hide-number-spin h-12 w-full rounded-xl border border-border-strong bg-surface px-4 text-[16px] text-text outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(6,115,255,0.15)]"
-      />
-    </label>
+        Odometer
+      </label>
+      <div className="flex items-center gap-3">
+        <input
+          id="odometer"
+          value={odometer}
+          onChange={(event) => onOdometerChange(sanitizeNumericInput(event.target.value))}
+          placeholder="0"
+          inputMode="decimal"
+          className={READING_INPUT_CLASS}
+        />
+        <SegmentedControl
+          ariaLabel="Odometer unit"
+          className="w-36 shrink-0"
+          onChange={onOdometerUnitChange}
+          options={UNIT_OPTIONS}
+          value={odometerUnit}
+        />
+      </div>
+      <p className="text-footnote mt-1.5 text-text-3">
+        {odometerUnit === "miles" && odometerKm !== undefined
+          ? `Saved as ${formatOdometer(odometerKm, "km")}`
+          : "Type the number on the dashboard and pick its unit."}
+      </p>
+    </div>
     <label className="block">
       <span className="text-footnote mb-2 flex items-center gap-1.5 font-medium text-text">
         <Fuel size={14} />
@@ -75,7 +99,7 @@ export const ReadingsFields = ({ odometer, fuelLevel, onOdometerChange, onFuelLe
         onChange={(event) => onFuelLevelChange(sanitizeNumericInput(event.target.value))}
         placeholder="0%"
         inputMode="decimal"
-        className="hide-number-spin h-12 w-full rounded-xl border border-border-strong bg-surface px-4 text-[16px] text-text outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(6,115,255,0.15)]"
+        className={READING_INPUT_CLASS}
       />
     </label>
   </div>

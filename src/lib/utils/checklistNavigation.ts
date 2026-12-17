@@ -49,10 +49,20 @@ export const getChecklistStepRoute = (
 
 export const getPreRideStarterStepRoute = (
   step: number,
+  handoverId?: string,
 ) => {
   const safeStep = clampStep(step, PRE_RIDE_STEP_COUNT);
+  const query = handoverId ? `?handoverId=${encodeURIComponent(handoverId)}` : "";
 
-  return `/checklist/step${safeStep}`;
+  return `/checklist/step${safeStep}${query}`;
+};
+
+/** Step 1, opened to pick another car; with `find`, straight to finding it by its number plate. */
+export const getCarChangeRoute = (checklistTrackerId?: string, find = false) => {
+  const params = new URLSearchParams({ change: find ? "find" : "car" });
+  if (checklistTrackerId?.trim()) params.set("trackerId", checklistTrackerId.trim());
+
+  return `/checklist/step1?${params.toString()}`;
 };
 
 export const getPreRideUnlockedStep = (

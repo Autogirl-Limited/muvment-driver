@@ -20,6 +20,8 @@ import type {
   DriverTripDetailsResponse,
   DriverTripStatus,
   PreRideChecklistSummary,
+  ReportVehicleOption,
+  ReportVehicles,
   SubmittedChecklistPhotos,
   SubmittedChecklistPhotosResponse,
   PostRideChecklistAggregateResponse,
@@ -39,7 +41,7 @@ import type {
 export const DRIVER_APP_CHECKLISTS_PATH = "/driver-app/checklists";
 export const VEHICLE_FEATURES_PATH = "/public/vehicle-features";
 export const ASSIGNED_VEHICLE_PATH = "/driver-app/settings/vehicle";
-export const ASSIGNED_VEHICLE_QUERY_KEY = ["driver-assigned-vehicle"] as const;
+export const REPORT_VEHICLES_QUERY_KEY = ["report-vehicles"] as const;
 
 export const PRE_RIDE_CHECKLIST_SUMMARY_QUERY_KEY = [
   "pre-ride-checklist-summary",
@@ -254,6 +256,8 @@ const invalidateChecklistQueries = (
   void queryClient.invalidateQueries({
     queryKey: ["submitted-checklist-photos", trackerId],
   });
+  // A handover report changes what the handover allows next.
+  void queryClient.invalidateQueries({ queryKey: ["driver-handover"] });
 };
 
 const withChecklistTimestamps = <
@@ -804,34 +808,109 @@ export const useTransitionDriverTripStatus = () => {
   });
 };
 
+const fetchAssignedVehicle = async (): Promise<ReportVehicles> => {
+  try {
+    const response = await apiFetchClient.get<ApiResponse<ChecklistInvoiceVehicleData | null>>(ASSIGNED_VEHICLE_PATH);
+    const vehicle = toChecklistInvoiceVehicle(response.data.data, "ASSIGNED");
+
+    return {
+      mustChoose: false,
+      suggestedVehicleId: vehicle?.id,
+      vehicles: vehicle
+        ? [
+            {
+              source: "ASSIGNED",
+              vehicleId: vehicle.id,
+              vehicleIdentifier: vehicle.identifier,
+              vehicleImageUrl: vehicle.imageUrl,
+              vehicleName: vehicle.name,
+            },
+          ]
+        : [],
+    };
+  } catch (error) {
+    // "No vehicle assigned" may come back as a 404 rather than empty data.
+    if (error instanceof ApiRequestError && (error.status === 404 || error.status === 204)) {
+      return { mustChoose: false, vehicles: [] };
+    }
+
+    throw error;
+  }
+};
+
 /**
- * The vehicle currently assigned to the driver. Always refetched so a vehicle
- * that was just assigned shows up without waiting on cached profile data.
- * `data` is null when the driver has no vehicle assigned.
+ * The cars a Pre-Ride report can be about: the ones on the driver's trips that
+ * day, then their assigned car. Always refetched, so a trip or car given a
+ * moment ago shows up. `vehicles` is empty when the driver has no car.
  */
-export const useAssignedVehicle = () =>
-  useQuery<ChecklistInvoiceVehicle | null, Error>({
-    queryKey: ASSIGNED_VEHICLE_QUERY_KEY,
+export const useReportVehicles = (trackerId?: string, options: { enabled?: boolean } = {}) =>
+  useQuery<ReportVehicles, Error>({
+    queryKey: [...REPORT_VEHICLES_QUERY_KEY, trackerId ?? "new"],
     queryFn: async () => {
       try {
-        const response = await apiFetchClient.get<ApiResponse<ChecklistInvoiceVehicleData | null>>(
-          ASSIGNED_VEHICLE_PATH,
+        const response = await apiFetchClient.get<ApiResponse<ReportVehicles>>(
+          `${DRIVER_APP_CHECKLISTS_PATH}/vehicles${trackerId ? `?checklistTrackerId=${encodeURIComponent(trackerId)}` : ""}`,
         );
 
-        return toChecklistInvoiceVehicle(response.data.data, "ASSIGNED") ?? null;
+        return response.data.data;
       } catch (error) {
-        // "No vehicle assigned" may come back as a 404 rather than empty data.
-        if (error instanceof ApiRequestError && (error.status === 404 || error.status === 204)) {
-          return null;
+        // A server without this endpoint yet: the assigned car, as before.
+        if (error instanceof ApiRequestError && (error.status === 404 || error.status === 405)) {
+          return fetchAssignedVehicle();
         }
 
         throw error;
       }
     },
+    enabled: options.enabled ?? true,
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
   });
+
+/** Autogirl cars whose plate has these numbers, for a driver whose car isn't listed. Empty text asks nothing. */
+export const useFindReportVehicles = (plate: string) =>
+  useQuery<ReportVehicleOption[], Error>({
+    queryKey: [...REPORT_VEHICLES_QUERY_KEY, "search", plate],
+    queryFn: async () => {
+      try {
+        const response = await apiFetchClient.get<ApiResponse<ReportVehicleOption[]>>(
+          `${DRIVER_APP_CHECKLISTS_PATH}/vehicles/search?plate=${encodeURIComponent(plate)}`,
+        );
+
+        return response.data.data ?? [];
+      } catch (error) {
+        // A server without this endpoint yet finds nothing.
+        if (error instanceof ApiRequestError && (error.status === 404 || error.status === 405)) return [];
+
+        throw error;
+      }
+    },
+    enabled: Boolean(plate),
+    retry: 1,
+    staleTime: 60_000,
+  });
+
+/** Confirms the car of a saved report, or moves the report to another of the driver's cars. */
+export const useSetReportVehicle = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, { checklistType: ChecklistType; trackerId: string; vehicleId: string }>({
+    mutationFn: async ({ checklistType, trackerId, vehicleId }) => {
+      await apiFetchClient.put(buildChecklistPath(trackerId, "vehicle"), { checklistType, vehicleId });
+    },
+    onSuccess: async (_response, { trackerId }) => {
+      invalidateChecklistQueries(queryClient, trackerId);
+      // The photos and mileage are compared again with the new car.
+      void queryClient.invalidateQueries({ queryKey: ["checklist-ai"] });
+      // Still "saving" until the screen knows the new car.
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: getPreRideChecklistSummaryQueryKey(trackerId), type: "active" }),
+        queryClient.refetchQueries({ queryKey: getPostRideChecklistAggregateQueryKey(trackerId), type: "active" }),
+      ]);
+    },
+  });
+};
 
 export const SUBMITTED_CHECKLIST_PHOTOS_QUERY_KEY = ["submitted-checklist-photos"] as const;
 

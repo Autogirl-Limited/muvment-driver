@@ -432,6 +432,11 @@ export interface SubmitExteriorChecklistPayload {
   completedAt?: string;
   uploadPhotos: ExteriorChecklistUploadedPhoto[];
   vehicleId?: string;
+  /** The photos didn't look like this car and the driver said it is the right one. */
+  vehicleConfirmed?: boolean;
+  /** Set together for a vehicle handover report. */
+  handoverId?: string;
+  reportType?: "HANDOVER";
 }
 
 export interface ChecklistInvoiceVehicle {
@@ -441,6 +446,26 @@ export interface ChecklistInvoiceVehicle {
   identifier: string;
   /** TRIP: the API returned no assigned vehicle, so it is taken from the driver's trips. */
   source: "ASSIGNED" | "INVOICE" | "TRIP";
+}
+
+/** A car a report can be about. Trip times are Lagos time. */
+export interface ReportVehicleOption {
+  vehicleId: string;
+  vehicleName?: string | null;
+  /** The licence plate. */
+  vehicleIdentifier?: string | null;
+  vehicleImageUrl?: string | null;
+  /** FLEET: found by its plate. */
+  source: "TRIP" | "INVOICE" | "ASSIGNED" | "FLEET";
+  tripStartAt?: string | null;
+  tripEndAt?: string | null;
+}
+
+export interface ReportVehicles {
+  suggestedVehicleId?: string | null;
+  /** The driver has trips on more than one car that day: ask which one this report is for. */
+  mustChoose: boolean;
+  vehicles: ReportVehicleOption[];
 }
 
 export interface ChecklistInvoiceVehicleData {
@@ -550,6 +575,10 @@ export interface DashboardReading {
   previousOdometerKm?: number | null;
   previousFuelPercent?: number | null;
   previousReadingAt?: string | null;
+  /** Above this (or below the previous reading) the number is mistyped or from another car. */
+  maxExpectedOdometerKm?: number | null;
+  /** The car it was compared with. */
+  vehicleId?: string | null;
   distanceSinceLastKm?: number | null;
   flags: DashboardReadingFlag[];
   needsReview: boolean;
@@ -570,7 +599,8 @@ export type PhotoCheckOutcome =
   | "NEW_DAMAGE"
   | "NO_BASELINE"
   | "UNUSABLE_PHOTO"
-  | "WRONG_SIDE";
+  | "WRONG_SIDE"
+  | "DIFFERENT_CAR";
 
 export interface DamageFinding {
   location?: string | null;
@@ -587,6 +617,12 @@ export interface PhotoCheck {
   checklistType: ChecklistType;
   side: ExteriorSide;
   imageUrl: string;
+  /** The car it was compared with. */
+  vehicleId?: string | null;
+  /** Another Autogirl car, when the plate in the photo is that car's. */
+  plateVehicle?: ReportVehicleOption | null;
+  /** The plate in the photo is this car's own. */
+  plateMatches?: boolean | null;
   outcome?: PhotoCheckOutcome | null;
   photoUsable?: boolean | null;
   newDamage: DamageFinding[];
@@ -716,6 +752,8 @@ export interface PreRideChecklistSummary {
     vehicleName: string;
     /** The vehicle's primary photo, when it has one. */
     vehicleImageUrl?: string | null;
+    /** The driver already said this is the right car after a mismatch. */
+    confirmed?: boolean | null;
   };
 }
 
@@ -728,6 +766,8 @@ export interface PostRideChecklistSummary {
   interiorPhotos: PreRideInteriorChecklistSummarySection;
   totalCompletionTime: string;
   vehicleMetadata?: VehicleMetadata;
+  /** The driver already said this is the right car after a post-trip mismatch. */
+  vehicleConfirmed?: boolean | null;
 }
 
 export interface PostRideChecklistAggregate {
