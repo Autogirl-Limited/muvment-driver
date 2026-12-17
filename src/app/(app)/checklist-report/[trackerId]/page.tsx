@@ -130,7 +130,7 @@ export default function ChecklistReportPage() {
       }
       map.set(
         side.imageUrl,
-        side.outcome === "NEW_DAMAGE" ? "failed" : side.outcome === "UNUSABLE_PHOTO" || side.outcome === "WRONG_SIDE" ? "attention" : "good",
+        side.outcome === "NEW_DAMAGE" ? "failed" : side.outcome === "UNUSABLE_PHOTO" || side.outcome === "WRONG_SIDE" || side.outcome === "DIFFERENT_CAR" ? "attention" : "good",
       );
     });
     if (reading?.imageUrl) {

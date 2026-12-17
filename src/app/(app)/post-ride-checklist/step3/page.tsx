@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ChecklistSectionTitle, ChecklistShell } from "@/components/checklist/ChecklistShell";
+import { CarCheckCard } from "@/components/checklist/CarCheckCard";
 import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
 import { DashboardReadingNote } from "@/components/checklist/AiPhotoNotes";
 import {
   DashboardAnalysisNotice,
   FeatureChips,
   isMetadataValid,
-  parseNumericInput,
   ReadingsFields,
 } from "@/components/checklist/InteriorStep";
 import { PhotoUploadCard } from "@/components/checklist/PhotoUploadCard";
@@ -18,7 +18,11 @@ import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { NavBar, Screen } from "@/components/ui/Screen";
 import { useDashboardReadingFlow } from "@/hooks/useDashboardReadingFlow";
+import { carLabel, hasOtherCarPhoto, plateCarOf, useReportCar } from "@/hooks/useReportCar";
 import { useStepGate } from "@/hooks/useStepGate";
+import { useConditionReport } from "@/lib/api/hooks/useChecklistAi";
+import { parseNumericInput } from "@/lib/utils/numericInput";
+import { formatOdometer, isOdometerOffForCar } from "@/lib/utils/odometer";
 import { clearPhotoDraft, usePhotoSlots } from "@/hooks/usePhotoSlot";
 import { getApiErrorMessage, isChecklistStepConflictError } from "@/lib/api/errors";
 import {
@@ -113,9 +117,36 @@ export default function PostRideStep3Page() {
     savedMetadata,
     trackerId: activeTrackerId || undefined,
   });
-  const odometerKM = parseNumericInput(readings.odometer);
+  const odometerKM = readings.odometerKm;
   const fuelLevelInPercentage = parseNumericInput(readings.fuelLevel);
   const hasValidMetadata = isMetadataValid(odometerKM, fuelLevelInPercentage);
+  // A Post-Ride report is about its Pre-Ride's car, so it can only be confirmed here.
+  const summaryVehicle = aggregate?.preTripSummary?.vehicleInfo;
+  const reportCar = useReportCar({
+    checklistType: "POST_TRIP",
+    fixedCar: summaryVehicle && {
+      id: summaryVehicle.vehicleId,
+      identifier: summaryVehicle.vehicleIdentifier,
+      name: summaryVehicle.vehicleName,
+    },
+    hasSavedExterior: aggregate?.postTripSummary?.exteriorPhotos?.valid === true,
+    savedConfirmed: aggregate?.postTripSummary?.vehicleConfirmed,
+    trackerId: activeTrackerId || undefined,
+  });
+  const { car } = reportCar;
+  const conditionReport = useConditionReport(activeTrackerId || undefined, "POST_TRIP").data;
+  // The mileage (or an exterior photo checked after step 2) belongs to another car, as far as we can tell.
+  const lastOdometerKm = readings.reading?.previousOdometerKm;
+  const isOdometerOff = !readings.isReadingPending && isOdometerOffForCar(readings.reading, odometerKM, car?.id);
+  const needsCarCheck =
+    Boolean(car) && !reportCar.confirmed && (isOdometerOff || hasOtherCarPhoto(conditionReport?.sides, car?.id));
+  const plateCar = plateCarOf(conditionReport?.sides, car?.id);
+  const carCheckMessage =
+    isOdometerOff && typeof lastOdometerKm === "number" && odometerKM !== undefined
+      ? `This car had ${formatOdometer(lastOdometerKm, readings.odometerUnit)} last time. Now you have ${formatOdometer(odometerKM, readings.odometerUnit)}. If the number is wrong, correct it above.`
+      : plateCar
+        ? `The number plate in your photo is ${plateCar.identifier}. Your morning report was for ${car?.identifier}.`
+        : "Your photos look like another car.";
   const isSubmitting = submitInteriorChecklist.isPending || updateInteriorMetadata.isPending;
   const isNextEnabled =
     Boolean(activeTrackerId) &&
@@ -123,6 +154,8 @@ export default function PostRideStep3Page() {
     (hasSavedInteriorSubmission || hasDashboardUploaded) &&
     hasValidMetadata &&
     !readings.isReadingPending &&
+    !needsCarCheck &&
+    !reportCar.isSaving &&
     !slots.hasPendingUpload &&
     !requiredPhotos.some((photo) => photo.status === "failed") &&
     !isSubmitting;
@@ -190,7 +223,7 @@ export default function PostRideStep3Page() {
     <ChecklistShell
       currentStep={3}
       allowForward={!POST_RIDE_STEP_LOCK_ENABLED}
-      stepLabels={["Vehicle", "Exterior", "Interior", "Submit"]}
+      stepLabels={["Car", "Exterior", "Interior", "Submit"]}
       title="Interior Photos"
       banner="Capture the dashboard clearly. We read the odometer and fuel level for you; check them, then confirm."
       onStepPress={(step) =>
@@ -273,10 +306,29 @@ export default function PostRideStep3Page() {
       <ChecklistSectionTitle className="mt-2">Vehicle Readings</ChecklistSectionTitle>
       <ReadingsFields
         odometer={readings.odometer}
+        odometerKm={readings.odometerKm}
+        odometerUnit={readings.odometerUnit}
         fuelLevel={readings.fuelLevel}
         onOdometerChange={readings.setOdometer}
+        onOdometerUnitChange={readings.setOdometerUnit}
         onFuelLevelChange={readings.setFuelLevel}
       />
+      {needsCarCheck && car && (
+        <CarCheckCard
+          car={car}
+          message={carCheckMessage}
+          onAskSupport={() =>
+            setAskIssue({
+              appMessage: `${carLabel(car)}: ${carCheckMessage}`,
+              checklistType: "POST_TRIP",
+              imageUrl: readings.reading?.imageUrl,
+              stepLabel: "Car check",
+            })
+          }
+          onConfirm={() => void reportCar.confirm()}
+          saving={reportCar.isSaving}
+        />
+      )}
       {(hasDashboardUploaded || hasSavedInteriorSubmission) && (
         <DashboardReadingNote trackerId={activeTrackerId || undefined} checklistType="POST_TRIP" onAskSupport={setAskIssue} />
       )}

@@ -34,6 +34,8 @@ import {
   readChecklistFeatureSelection,
 } from "@/lib/utils/checklistVehicleFeatures";
 import { clearChecklistVehicleSelection } from "@/lib/utils/checklistVehicleSelection";
+import { handoverRoute } from "@/lib/handover/handover";
+import { useChecklistHandoverId } from "@/lib/handover/handoverChecklist";
 import { usePersistentIdempotencyKey } from "@/lib/utils/persistentIdempotencyKey";
 import { useToast } from "@/providers/ToastProvider";
 
@@ -65,6 +67,7 @@ export default function ChecklistStep4Page() {
   const searchParams = useSearchParams();
   const activeTrackerId = searchParams.get("trackerId")?.trim() ?? "";
   const currentUserQuery = useCurrentUser();
+  const handoverId = useChecklistHandoverId();
   const [isConfirmVisible, setConfirmVisible] = useState(false);
   const submitVehicleHealthChecklist = useSubmitVehicleHealthChecklist();
   const submitDriverPhotoChecklist = useSubmitDriverPhotoChecklist();
@@ -190,11 +193,16 @@ export default function ChecklistStep4Page() {
       clearPhotoDraft(`safety-items:${activeTrackerId}`);
       clearPhotoDraft(`selfie:${activeTrackerId}`);
       clearChecklistFeatureSelection(activeTrackerId);
+      if (handoverId) {
+        toast.success("Handover report sent", "Now finish the handover.");
+        router.replace(handoverRoute(handoverId));
+        return;
+      }
       toast.success("Pre Ride Pilot Report submitted", "You are ready for your first ride today.");
       clearChecklistVehicleSelection(currentUserQuery.data?.data.userId);
       router.replace("/home");
     } catch (error) {
-      if (isChecklistStepConflictError(error)) {
+      if (isChecklistStepConflictError(error) && !handoverId) {
         try {
           const todayResult = await todayChecklistQuery.refetch();
           const state = todayResult.data?.data.state ?? todayResult.data?.data.status;
@@ -210,7 +218,7 @@ export default function ChecklistStep4Page() {
       }
       toast.error(
         "Report submission failed",
-        isChecklistStepConflictError(error)
+        isChecklistStepConflictError(error) && !handoverId
           ? "You may have an incomplete checklist already in progress. Check Settings > Checklist History to resume it."
           : (getApiErrorMessage(error) ?? "Please try again."),
       );

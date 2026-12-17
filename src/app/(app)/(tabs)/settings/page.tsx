@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeftRight,
   Bell,
   CalendarDays,
   ChevronRight,
@@ -377,6 +378,12 @@ export default function SettingsPage() {
             title="My Schedule"
             description="Your shifts and days off"
             onClick={() => router.push("/my-schedule")}
+          />
+          <ListRow
+            icon={<ArrowLeftRight size={18} />}
+            title="Handovers"
+            description="Trips handed to you or by you"
+            onClick={() => router.push("/handover")}
           />
           <ListRow
             icon={<ClipboardList size={18} />}

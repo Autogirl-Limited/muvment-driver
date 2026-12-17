@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { handleHandoverMock } from "./handoverMock";
+import { handleReportCarMock, isMockReportNew, mockReportVehicleInfo } from "./reportCarMock";
 import { handleDriverPaymentsMock, registerMockRide, setMockRideStatus, withRide } from "./driverPaymentsMock";
 
 /**
@@ -201,6 +203,16 @@ const tripDetails = (id: string) => {
 const handle = async (request: NextRequest, path: string) => {
   const method = request.method;
 
+  const handoverResponse = await handleHandoverMock(request, path);
+  if (handoverResponse) {
+    return handoverResponse;
+  }
+
+  const reportCarResponse = await handleReportCarMock(request, path);
+  if (reportCarResponse) {
+    return reportCarResponse;
+  }
+
   if (path === "auth/login" && method === "POST") {
     return ok({
       accessToken: fakeJwt(30),
@@ -279,6 +291,7 @@ const handle = async (request: NextRequest, path: string) => {
     });
   }
   if (path === "driver-app/checklists/today") {
+    if (isMockReportNew()) return ok({ state: "NOT_STARTED" });
     return ok({ checklistTrackerId: "tracker-1", state: "PRE_TRIP_IN_PROGRESS", preTripSummary: PRE_SUMMARY });
   }
   const checklistInvoiceMatch = path.match(/^driver-app\/checklists\/invoice\/([^/]+)\/vehicles$/);
@@ -320,7 +333,7 @@ const handle = async (request: NextRequest, path: string) => {
     });
   }
   if (/^driver-app\/checklists\/[^/]+\/summary$/.test(path)) {
-    return ok(PRE_SUMMARY);
+    return ok({ ...PRE_SUMMARY, vehicleInfo: mockReportVehicleInfo() ?? PRE_SUMMARY.vehicleInfo });
   }
   if (/^driver-app\/checklists\/[^/]+\/aggregate$/.test(path)) {
     return ok({

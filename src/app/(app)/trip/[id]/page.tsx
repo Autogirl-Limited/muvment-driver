@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Car, ChevronRight, Clock, Navigation, Phone, Ticket, Wallet } from "lucide-react";
 
+import { useTripHandover } from "@/components/handover/TripHandoverNotice";
 import { CallSheet } from "@/components/trips/CallSheet";
 import { LocationItem } from "@/components/trips/LocationItem";
 import { AutoStartCountdown, RideTimerPanel, useAutoStartCountdown } from "@/components/trips/RideTimerPanel";
@@ -88,6 +89,7 @@ export default function TripDetailPage() {
   const transitionDriverTripStatus = useTransitionDriverTripStatus();
   const rideActions = useRideActions(tripId);
   const pilotReports = usePilotReportGate();
+  const { handedOver, notice: handoverNotice } = useTripHandover(tripId);
   // Ride actions saved offline are shown as if already applied.
   const { details, pendingCount } = useTripWithQueuedRideActions(tripId, driverTripQuery.data?.data);
   const backendStatus = getResolvedDriverTripDetailsStatus(details);
@@ -256,6 +258,7 @@ export default function TripDetailPage() {
     return (
       <Screen>
         <NavBar left={<BackButton onClick={navigateToTrips} />} />
+        {handoverNotice && <div className="px-5">{handoverNotice}</div>}
         <EmptyState
           title="Unable to load trip"
           description={getApiErrorMessage(driverTripQuery.error) ?? "Please check your connection and try again."}
@@ -268,14 +271,15 @@ export default function TripDetailPage() {
     <Screen>
       <NavBar left={<BackButton onClick={navigateToTrips} />} title={tripRef} />
 
-      {status !== "COMPLETE" && (
+      {status !== "COMPLETE" && !handedOver && (
         <div className={`${statusStyle.banner} px-4 py-2.5 text-center text-[14px] font-medium text-white`}>
           {bannerMessage}
         </div>
       )}
 
       <div className="anim-rise-in px-5 pt-5 pb-10" style={{ animationDelay: `${stageParam ? 0 : 40}ms` }}>
-        <RideTimerPanel
+        {handoverNotice}
+        {!handedOver && <RideTimerPanel
           status={status}
           timer={rideTimer}
           nowMs={nowMs}
@@ -289,7 +293,7 @@ export default function TripDetailPage() {
           onPause={(reason, note) => rideActions.run("pause", { reason, note })}
           onResume={() => void rideActions.run("resume")}
           onEnd={() => void endRide()}
-        />
+        />}
 
         <button
           type="button"
@@ -408,7 +412,7 @@ export default function TripDetailPage() {
           </>
         )}
 
-        {actionConfig && (
+        {actionConfig && !handedOver && (
           <div className="mt-8">
             <Button
               loading={actionConfig.loading}

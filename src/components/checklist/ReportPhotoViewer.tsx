@@ -67,7 +67,7 @@ const SideAnalysis = ({
       ? toAiFeedbackTone(check.status, false)
       : check.outcome === "NEW_DAMAGE"
         ? "failed"
-        : check.outcome === "UNUSABLE_PHOTO" || check.outcome === "WRONG_SIDE"
+        : check.outcome === "UNUSABLE_PHOTO" || check.outcome === "WRONG_SIDE" || check.outcome === "DIFFERENT_CAR"
           ? "attention"
           : check.outcome === "NO_BASELINE"
             ? "neutral"

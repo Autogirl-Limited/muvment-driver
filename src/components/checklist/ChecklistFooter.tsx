@@ -3,12 +3,13 @@
 import { Button, type ButtonProps } from "@/components/ui/Button";
 
 /** Sticky, translucent action bar at the bottom of every checklist step. */
-export const ChecklistFooter = (props: ButtonProps) => (
+export const ChecklistFooter = ({ secondary, ...props }: ButtonProps & { secondary?: ButtonProps }) => (
   <div
     className="glass sticky bottom-0 z-20 -mx-0 mt-auto border-t px-6 pt-4"
     style={{ paddingBottom: "calc(var(--safe-bottom) + 20px)" }}
   >
     <Button {...props} />
+    {secondary && <Button variant="outline" {...secondary} className={`mt-2.5 ${secondary.className ?? ""}`} />}
   </div>
 );
 

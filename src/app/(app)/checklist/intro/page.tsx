@@ -11,14 +11,14 @@ import { useTodayChecklist } from "@/lib/api/hooks/usePreRideChecklist";
 import { getChecklistStepRoute, getPreRideStarterStepRoute } from "@/lib/utils/checklistNavigation";
 
 const PRE_RIDE_PARTS: ReportIntroPart[] = [
-  { icon: CarFront, tint: "#0A84FF", title: "Vehicle", detail: "Confirm the car you're driving today.", time: "15 sec" },
+  { icon: CarFront, tint: "#0A84FF", title: "Your Car", detail: "Tap the car you are driving today.", time: "15 sec" },
   { icon: CarFront, tint: "#30B0C7", title: "Exterior Photos", detail: "All four sides, plus any damage.", time: "1 min" },
   { icon: Gauge, tint: "#5E5CE6", title: "Interior & Readings", detail: "Dashboard, accessories, odometer and fuel.", time: "45 sec" },
   { icon: Wrench, tint: "#34C759", title: "Health & Selfie", detail: "Oil, coolant, safety gear and a quick selfie.", time: "1 min" },
 ];
 
 const POST_RIDE_PARTS: ReportIntroPart[] = [
-  { icon: CarFront, tint: "#0A84FF", title: "Vehicle", detail: "The car you drove today.", time: "10 sec" },
+  { icon: CarFront, tint: "#0A84FF", title: "Your Car", detail: "The car you drove today.", time: "10 sec" },
   { icon: CarFront, tint: "#30B0C7", title: "Exterior Photos", detail: "All four sides, plus any new damage.", time: "1 min" },
   { icon: Gauge, tint: "#5E5CE6", title: "Interior & Readings", detail: "Dashboard photo, odometer and fuel.", time: "45 sec" },
   { icon: ClipboardCheck, tint: "#34C759", title: "Review & Submit", detail: "Check your day, then end it.", time: "15 sec" },

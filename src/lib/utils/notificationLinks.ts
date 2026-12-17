@@ -20,6 +20,7 @@ const KNOWN_PREFIXES = [
   "/incident-reports",
   "/maintenance",
   "/messages",
+  "/handover",
 ];
 
 export const toAppPath = (url?: string | null): string | undefined => {

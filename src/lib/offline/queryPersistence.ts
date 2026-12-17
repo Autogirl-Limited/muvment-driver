@@ -72,6 +72,9 @@ const NEVER_PERSIST = new Set<string>([
   "pre-ride-checklist-summary",
   "post-ride-checklist-aggregate",
   "submitted-checklist-photos",
+  // A saved copy of an open handover could offer a step that is no longer allowed.
+  "driver-handovers",
+  "driver-handover",
 ]);
 
 const shouldPersist = (query: Query) =>
