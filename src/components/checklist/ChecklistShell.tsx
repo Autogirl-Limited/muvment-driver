@@ -19,13 +19,18 @@ interface ChecklistShellProps {
   title: string;
   banner?: string;
   children: ReactNode;
-  footer: ButtonProps;
+  /** None when the screen's own buttons move the driver on. */
+  footer?: ButtonProps;
+  /** A second choice under the main button. */
+  secondary?: ButtonProps;
+  /** Back to the screen before inside this step, instead of leaving the report. */
+  onBack?: () => void;
   backHref?: string;
   /** Names under the step circles. Defaults to the pre-ride parts. */
   stepLabels?: string[];
 }
 
-const PRE_RIDE_LABELS = ["Vehicle", "Exterior", "Interior", "Health"];
+const PRE_RIDE_LABELS = ["Car", "Exterior", "Interior", "Health"];
 
 /** Common frame for every checklist step: back, step dots, title, warning banner, sticky footer. */
 export const ChecklistShell = ({
@@ -37,6 +42,8 @@ export const ChecklistShell = ({
   banner,
   children,
   footer,
+  secondary,
+  onBack,
   backHref = "/home",
   stepLabels,
 }: ChecklistShellProps) => {
@@ -44,7 +51,7 @@ export const ChecklistShell = ({
 
   return (
   <Screen>
-    <NavBar left={<BackButton href={handoverId ? handoverRoute(handoverId) : backHref} />} />
+    <NavBar left={<BackButton onClick={onBack} href={handoverId ? handoverRoute(handoverId) : backHref} />} />
     <div className="px-5">
       <StepIndicator
         currentStep={currentStep}
@@ -60,7 +67,7 @@ export const ChecklistShell = ({
     </div>
     {banner && <Banner>{banner}</Banner>}
     <div className="anim-fade-in flex-1 px-5 pb-6">{children}</div>
-    <ChecklistFooter {...footer} />
+    {footer && <ChecklistFooter {...footer} secondary={secondary} />}
   </Screen>
   );
 };

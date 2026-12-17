@@ -120,7 +120,7 @@ export default function PostRideStep4Page() {
       <ChecklistShell
         currentStep={4}
         allowForward={!POST_RIDE_STEP_LOCK_ENABLED}
-        stepLabels={["Vehicle", "Exterior", "Interior", "Submit"]}
+        stepLabels={["Car", "Exterior", "Interior", "Submit"]}
         title="Review Report"
         onStepPress={(step) =>
           router.replace(getGuardedChecklistStepRoute({ aggregate, flow: "postRide", requestedStep: step, trackerId: activeTrackerId }))

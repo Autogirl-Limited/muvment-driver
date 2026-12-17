@@ -57,6 +57,14 @@ export const getPreRideStarterStepRoute = (
   return `/checklist/step${safeStep}${query}`;
 };
 
+/** Step 1, opened to pick another car; with `find`, straight to finding it by its number plate. */
+export const getCarChangeRoute = (checklistTrackerId?: string, find = false) => {
+  const params = new URLSearchParams({ change: find ? "find" : "car" });
+  if (checklistTrackerId?.trim()) params.set("trackerId", checklistTrackerId.trim());
+
+  return `/checklist/step1?${params.toString()}`;
+};
+
 export const getPreRideUnlockedStep = (
   summary?: PreRideChecklistSummary,
 ) => {

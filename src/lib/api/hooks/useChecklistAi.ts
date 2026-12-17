@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 
 import { apiFetchClient } from "../client";
 import type {
@@ -63,9 +63,8 @@ export const useStartPhotoCheck = () => {
   });
 };
 
-/** The damage check of one exterior photo, polled while it runs. */
-export const usePhotoCheck = (imageUrl: string | undefined, options: { enabled?: boolean } = {}) =>
-  useQuery<PhotoCheck | null, Error>({
+const photoCheckQuery = (imageUrl: string | undefined, enabled = true) =>
+  queryOptions<PhotoCheck | null, Error, PhotoCheck | null, readonly unknown[]>({
     queryKey: photoCheckKey(imageUrl),
     queryFn: async () => {
       const response = await apiFetchClient.get<PhotoCheckResponse>(
@@ -73,11 +72,19 @@ export const usePhotoCheck = (imageUrl: string | undefined, options: { enabled?:
       );
       return response.data.data ?? null;
     },
-    enabled: Boolean(imageUrl) && (options.enabled ?? true),
+    enabled: Boolean(imageUrl) && enabled,
     refetchInterval: pollWhileProcessing,
     retry: false,
     staleTime: 10_000,
   });
+
+/** The damage check of one exterior photo, polled while it runs. */
+export const usePhotoCheck = (imageUrl: string | undefined, options: { enabled?: boolean } = {}) =>
+  useQuery(photoCheckQuery(imageUrl, options.enabled));
+
+/** The checks of several exterior photos (the same cached results as usePhotoCheck). */
+export const usePhotoChecks = (imageUrls: string[]): PhotoCheck[] =>
+  useQueries({ queries: [...new Set(imageUrls)].map((url) => photoCheckQuery(url)) }).flatMap((query) => query.data ?? []);
 
 /** The car's condition for a submitted exterior report, compared with its last report. */
 export const useConditionReport = (
