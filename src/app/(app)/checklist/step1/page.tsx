@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Check, WifiOff } from "lucide-react";
 
 import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
+import { CallDispatcher } from "@/components/checklist/CallDispatcher";
 import { CarQuestion } from "@/components/checklist/CarQuestion";
 import { ChecklistShell } from "@/components/checklist/ChecklistShell";
 import { FindCarByPlate } from "@/components/checklist/FindCarByPlate";
@@ -45,6 +46,7 @@ export default function ChecklistStep1Page() {
   // undefined until read, null when the driver picked no invoice vehicle.
   const [vehicleSelection, setVehicleSelection] = useState<ChecklistVehicleSelection | null>();
   const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
+  const [isOtherCar, setIsOtherCar] = useState(false);
   // Where the driver's own taps have taken them, and the car they are being asked about.
   const [chosenView, setChosenView] = useState<View>();
   const [tapped, setTapped] = useState<ReportCar>();
@@ -106,6 +108,10 @@ export default function ChecklistStep1Page() {
   };
 
   const sayNo = () => {
+    if (handoverId && !SUPPORT_CHAT_ENABLED) {
+      setIsOtherCar(true);
+      return;
+    }
     if (handoverId) {
       setAskIssue({
         appMessage: `${carLabel(asked ?? {})} is not the car I am taking over.`,
@@ -183,18 +189,15 @@ export default function ChecklistStep1Page() {
           loading: reportCar.isSaving,
           onClick: () => void sayYes(),
         }}
-        secondary={
-          handoverId && !SUPPORT_CHAT_ENABLED
-            ? undefined
-            : {
-                children: "No, it is another car",
-                className: "h-[56px] text-[18px]",
-                disabled: reportCar.isSaving,
-                onClick: sayNo,
-              }
-        }
+        secondary={{
+          children: "No, it is another car",
+          className: "h-[56px] text-[18px]",
+          disabled: reportCar.isSaving,
+          onClick: sayNo,
+        }}
       >
         <CarQuestion car={asked} hint="Look at the number plate on your car. Is it the same as this one?" />
+        {isOtherCar && <CallDispatcher>Call your dispatcher. Tell them you are in another car.</CallDispatcher>}
         <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
       </ChecklistShell>
     );

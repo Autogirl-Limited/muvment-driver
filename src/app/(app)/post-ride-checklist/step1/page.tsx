@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
 
 import { AskSupportSheet, type AskSupportIssue } from "@/components/checklist/AskSupportSheet";
+import { CallDispatcher } from "@/components/checklist/CallDispatcher";
 import { CarQuestion } from "@/components/checklist/CarQuestion";
 import { ChecklistShell } from "@/components/checklist/ChecklistShell";
 import { BackButton } from "@/components/ui/BackButton";
@@ -39,6 +40,7 @@ export default function PostRideStep1Page() {
     name: (handoverId ? handoverVehicle?.name : (morningCar?.vehicleName ?? fallbackTrip?.vehicleName))?.trim(),
   };
   const [askIssue, setAskIssue] = useState<AskSupportIssue | null>(null);
+  const [isOtherCar, setIsOtherCar] = useState(false);
 
   // A handover report has no tracker until its exterior photos are sent.
   if (!activeTrackerId && !handoverId) {
@@ -79,16 +81,21 @@ export default function PostRideStep1Page() {
         },
       }}
       secondary={
-        SUPPORT_CHAT_ENABLED && !aggregateQuery.isError && (hasAggregate || handoverId)
+        !aggregateQuery.isError && (hasAggregate || handoverId)
           ? {
               children: "No, it is another car",
               className: "h-[56px] text-[18px]",
-              onClick: () =>
+              onClick: () => {
+                if (!SUPPORT_CHAT_ENABLED) {
+                  setIsOtherCar(true);
+                  return;
+                }
                 setAskIssue({
                   appMessage: `My morning report was for ${[car.name, car.identifier].filter(Boolean).join(" · ")}. I am in another car now.`,
                   checklistType: "POST_TRIP",
                   stepLabel: "Car for this report",
-                }),
+                });
+              },
             }
           : undefined
       }
@@ -109,6 +116,7 @@ export default function PostRideStep1Page() {
           />
         )
       )}
+      {isOtherCar && <CallDispatcher>Call your dispatcher. Tell them you are in another car.</CallDispatcher>}
       <AskSupportSheet issue={askIssue} onClose={() => setAskIssue(null)} />
     </ChecklistShell>
   );

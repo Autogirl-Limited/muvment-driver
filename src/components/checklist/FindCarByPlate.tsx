@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toReportCar, type ReportCar } from "@/hooks/useReportCar";
 import { useFindReportVehicles } from "@/lib/api/hooks/usePreRideChecklist";
 import { SUPPORT_CHAT_ENABLED } from "@/lib/support/supportFlags";
+import { CallDispatcher } from "./CallDispatcher";
 import { VehicleChoice } from "./VehicleChoice";
 
 /** Every plate carries at least this many digits in a row: KSF-758HL. */
@@ -84,6 +85,9 @@ export const FindCarByPlate = ({
         )}
       </div>
 
+      {!SUPPORT_CHAT_ENABLED && isComplete && search.isSuccess && !search.isFetching && cars.length === 0 && (
+        <CallDispatcher>Still can’t find it? Call your dispatcher.</CallDispatcher>
+      )}
       {SUPPORT_CHAT_ENABLED && (
         <button
           type="button"
