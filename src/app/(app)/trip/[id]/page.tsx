@@ -9,6 +9,7 @@ import { CallSheet } from "@/components/trips/CallSheet";
 import { LocationItem } from "@/components/trips/LocationItem";
 import { AutoStartCountdown, RideTimerPanel, useAutoStartCountdown } from "@/components/trips/RideTimerPanel";
 import { TimelineTracker } from "@/components/trips/TimelineTracker";
+import { TripTimeNotes } from "@/components/trips/TripTimeNotes";
 import { BackButton } from "@/components/ui/BackButton";
 import { TripBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +28,7 @@ import {
   getDriverTripBookingBadgeLabel,
   getDriverTripStatusLabel,
   getResolvedDriverTripDetailsStatus,
+  getDriverTripTypeChange,
 } from "@/lib/utils/driverTrips";
 import { toMapCoordinate } from "@/lib/utils/geo";
 import { parseLagosMs } from "@/lib/utils/lagosTime";
@@ -279,6 +281,7 @@ export default function TripDetailPage() {
 
       <div className="anim-rise-in px-5 pt-5 pb-10" style={{ animationDelay: `${stageParam ? 0 : 40}ms` }}>
         {handoverNotice}
+        {!handedOver && <TripTimeNotes typeChange={getDriverTripTypeChange(details, status)} className="mb-4" />}
         {!handedOver && <RideTimerPanel
           status={status}
           timer={rideTimer}

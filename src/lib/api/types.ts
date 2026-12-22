@@ -230,6 +230,20 @@ export type UserNotificationsResponse =
 export type MarkNotificationReadResponse =
   ApiResponse<Record<string, never>>;
 
+/**
+ * Staff switched the trip to another booking type, so its end moved (say Airport Transfer to 12 Hours).
+ * Times are Lagos wall-clock; `changedAt` is UTC.
+ */
+export interface DriverTripPlanChange {
+  fromBookingTypeName?: string | null;
+  toBookingTypeName?: string | null;
+  previousEnd?: string | null;
+  newEnd?: string | null;
+  effect?: "LONGER" | "SHORTER" | "SAME_LENGTH" | null;
+  duringRide?: boolean | null;
+  changedAt?: string | null;
+}
+
 export interface DriverTrip {
   id: string;
   vehicleId?: string | null;
@@ -251,6 +265,7 @@ export interface DriverTrip {
   bookingId?: string | null;
   invoiceNumber?: string | null;
   rideTimer?: RideTimer | null;
+  planChange?: DriverTripPlanChange | null;
   driverTripStatus?: DriverTripStatus | null;
   standardTripStatus?: StandardTripStatus | null;
   tripStatus?: DriverTripStatus | null;
@@ -295,6 +310,7 @@ export interface DriverTripDetails {
   bookingId?: string | null;
   invoiceNumber?: string | null;
   rideTimer?: RideTimer | null;
+  planChange?: DriverTripPlanChange | null;
 }
 
 export interface DriverTripsQueryParams {

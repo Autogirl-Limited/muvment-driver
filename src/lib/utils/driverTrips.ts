@@ -3,6 +3,7 @@ import { getEffectiveBookedEndMs } from "../rideTimer/ridePauses";
 import type {
   DriverTrip,
   DriverTripDetails,
+  DriverTripPlanChange,
   DriverTripStatistics,
   DriverTripStatus,
   StandardTripStatus,
@@ -32,9 +33,21 @@ export interface DriverTripExtension {
   extendedEndLabel?: string;
 }
 
+/** The trip was switched to another booking type by staff: what it is now and when it ends. */
+export interface DriverTripTypeChange {
+  /** e.g. "12 Hours" */
+  nowLabel: string;
+  /** e.g. "Airport Transfer" */
+  wasLabel?: string;
+  /** The trip's new end, e.g. "10:10 PM". */
+  endLabel?: string;
+}
+
 export interface DriverTripCardModel {
   /** Paid time the client added to the booking. */
   extension?: DriverTripExtension;
+  /** Staff switched the trip to another booking type; shown until the trip is over. */
+  typeChange?: DriverTripTypeChange;
   /** Shown while the ride runs past its booked end. */
   overtimeNote?: string;
   badges: DriverTripBadge[];
@@ -619,6 +632,28 @@ export const compareDriverTripsBySchedule = (
   return firstTrip.id.localeCompare(secondTrip.id);
 };
 
+/**
+ * The note for a trip staff switched to another booking type. It is dropped once the trip is over or cancelled:
+ * by then the new end no longer matters to the driver.
+ */
+export const getDriverTripTypeChange = (
+  trip: { planChange?: DriverTripPlanChange | null; endDateTime?: string | null; rideTimer?: RideTimer | null },
+  status?: DriverTripStatus | null,
+): DriverTripTypeChange | undefined => {
+  const change = trip.planChange;
+  const nowLabel = change?.toBookingTypeName?.trim();
+
+  if (!change || !nowLabel || status === "COMPLETE" || status === "CANCELLED") {
+    return undefined;
+  }
+
+  return {
+    endLabel: formatLagosTime(trip.rideTimer?.bookedEndAt ?? change.newEnd ?? trip.endDateTime) || undefined,
+    nowLabel,
+    wasLabel: change.fromBookingTypeName?.trim() || undefined,
+  };
+};
+
 export const toDriverTripCardModel = (
   trip: DriverTrip,
   fallbackStatus?: DriverTripStatus,
@@ -670,6 +705,7 @@ export const toDriverTripCardModel = (
   return {
     badges,
     extension,
+    typeChange: getDriverTripTypeChange(trip, getResolvedDriverTripStatus(trip)),
     overtimeNote,
     clientName: getFallbackValue(compact(trip.customerName), "Customer"),
     id: trip.id,
