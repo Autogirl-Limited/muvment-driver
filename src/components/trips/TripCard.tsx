@@ -6,7 +6,7 @@ import { Car, Clock, MapPin } from "lucide-react";
 import { TripBadge } from "@/components/ui/Badge";
 import { TripPeek } from "@/components/trips/TripPeek";
 import { TripTimeNotes } from "@/components/trips/TripTimeNotes";
-import type { DriverTripBadge, DriverTripExtension } from "@/lib/utils/driverTrips";
+import type { DriverTripBadge, DriverTripExtension, DriverTripTypeChange } from "@/lib/utils/driverTrips";
 
 interface TripCardProps {
   badges: DriverTripBadge[];
@@ -19,6 +19,8 @@ interface TripCardProps {
   extension?: DriverTripExtension;
   /** Shown while the ride runs past its booked end. */
   overtimeNote?: string;
+  /** Staff switched the trip to another booking type. */
+  typeChange?: DriverTripTypeChange;
   onClick?: () => void;
 }
 
@@ -31,6 +33,7 @@ export const TripCard = ({
   tripId,
   extension,
   overtimeNote,
+  typeChange,
   onClick,
 }: TripCardProps) => {
   const [peeking, setPeeking] = useState(false);
@@ -98,7 +101,7 @@ export const TripCard = ({
       </p>
     </div>
 
-    <TripTimeNotes extension={extension} overtimeNote={overtimeNote} className="mt-3" />
+    <TripTimeNotes extension={extension} overtimeNote={overtimeNote} typeChange={typeChange} className="mt-3" />
 
     <div className="mt-4 border-t border-separator pt-3">
       <p className="text-eyebrow text-right tracking-[0.14em] text-text-4">{tripId}</p>
